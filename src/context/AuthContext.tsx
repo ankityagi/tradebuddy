@@ -42,12 +42,9 @@ function AuthProviderInner({ children }: { children: React.ReactNode }) {
       setIsLoading(true);
       try {
         // Fetch user info using the access token
-        const userInfoResponse = await fetch(
-          'https://www.googleapis.com/oauth2/v3/userinfo',
-          {
-            headers: { Authorization: `Bearer ${tokenResponse.access_token}` },
-          }
-        );
+        const userInfoResponse = await fetch('https://www.googleapis.com/oauth2/v3/userinfo', {
+          headers: { Authorization: `Bearer ${tokenResponse.access_token}` },
+        });
         const userInfo = await userInfoResponse.json();
 
         const user: GoogleUser = {
@@ -107,12 +104,9 @@ function AuthProviderInner({ children }: { children: React.ReactNode }) {
       if (accessToken) {
         try {
           // Verify token is still valid
-          const response = await fetch(
-            'https://www.googleapis.com/oauth2/v3/userinfo',
-            {
-              headers: { Authorization: `Bearer ${accessToken}` },
-            }
-          );
+          const response = await fetch('https://www.googleapis.com/oauth2/v3/userinfo', {
+            headers: { Authorization: `Bearer ${accessToken}` },
+          });
           if (!response.ok) {
             // Token expired, clear state
             signOut();
@@ -149,7 +143,9 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         <div className="bg-white rounded-lg shadow-lg p-8 max-w-md">
           <h1 className="text-xl font-bold text-red-600 mb-4">Configuration Required</h1>
           <p className="text-gray-600 mb-4">
-            Google OAuth is not configured. Please set the <code className="bg-gray-100 px-1 rounded">VITE_GOOGLE_CLIENT_ID</code> environment variable.
+            Google OAuth is not configured. Please set the{' '}
+            <code className="bg-gray-100 px-1 rounded">VITE_GOOGLE_CLIENT_ID</code> environment
+            variable.
           </p>
           <p className="text-sm text-gray-500">
             Create a <code className="bg-gray-100 px-1 rounded">.env</code> file with:

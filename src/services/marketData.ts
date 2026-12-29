@@ -49,14 +49,11 @@ export async function getStockPrice(symbol: string): Promise<StockQuote> {
 
   try {
     // Try direct Yahoo Finance API
-    const response = await fetch(
-      `${YAHOO_QUOTE_URL}/${upperSymbol}?interval=1d&range=1d`,
-      {
-        headers: {
-          'User-Agent': 'Mozilla/5.0',
-        },
-      }
-    );
+    const response = await fetch(`${YAHOO_QUOTE_URL}/${upperSymbol}?interval=1d&range=1d`, {
+      headers: {
+        'User-Agent': 'Mozilla/5.0',
+      },
+    });
 
     if (!response.ok) {
       throw new Error(`Yahoo Finance API error: ${response.status}`);
@@ -75,7 +72,10 @@ export async function getStockPrice(symbol: string): Promise<StockQuote> {
       price: meta.regularMarketPrice,
       previousClose: meta.previousClose || meta.chartPreviousClose,
       change: meta.regularMarketPrice - (meta.previousClose || meta.chartPreviousClose),
-      changePercent: ((meta.regularMarketPrice - (meta.previousClose || meta.chartPreviousClose)) / (meta.previousClose || meta.chartPreviousClose)) * 100,
+      changePercent:
+        ((meta.regularMarketPrice - (meta.previousClose || meta.chartPreviousClose)) /
+          (meta.previousClose || meta.chartPreviousClose)) *
+        100,
       timestamp: Date.now(),
     };
 
@@ -114,7 +114,10 @@ async function getStockPriceViaProxy(symbol: string): Promise<StockQuote> {
     price: meta.regularMarketPrice,
     previousClose: meta.previousClose || meta.chartPreviousClose,
     change: meta.regularMarketPrice - (meta.previousClose || meta.chartPreviousClose),
-    changePercent: ((meta.regularMarketPrice - (meta.previousClose || meta.chartPreviousClose)) / (meta.previousClose || meta.chartPreviousClose)) * 100,
+    changePercent:
+      ((meta.regularMarketPrice - (meta.previousClose || meta.chartPreviousClose)) /
+        (meta.previousClose || meta.chartPreviousClose)) *
+      100,
     timestamp: Date.now(),
   };
 
@@ -123,10 +126,25 @@ async function getStockPriceViaProxy(symbol: string): Promise<StockQuote> {
   return quote;
 }
 
+/** Option contract as returned by the Yahoo Finance options endpoint */
+interface YahooOption {
+  strike: number;
+  expiration: number; // Unix timestamp (seconds)
+  lastPrice?: number;
+  bid?: number;
+  ask?: number;
+  impliedVolatility?: number;
+  volume?: number;
+  openInterest?: number;
+}
+
 /**
  * Fetch options chain data for a symbol
  */
-export async function getOptionsChain(symbol: string, expirationDate?: string): Promise<OptionsChainData | null> {
+export async function getOptionsChain(
+  symbol: string,
+  expirationDate?: string
+): Promise<OptionsChainData | null> {
   const upperSymbol = symbol.toUpperCase();
 
   try {
@@ -161,7 +179,7 @@ export async function getOptionsChain(symbol: string, expirationDate?: string): 
     return {
       expirationDates: result.expirationDates || [],
       strikes: result.strikes || [],
-      calls: (options.calls || []).map((c: any) => ({
+      calls: (options.calls || []).map((c: YahooOption) => ({
         strike: c.strike,
         expiration: new Date(c.expiration * 1000).toISOString().split('T')[0],
         lastPrice: c.lastPrice || 0,
@@ -171,7 +189,7 @@ export async function getOptionsChain(symbol: string, expirationDate?: string): 
         volume: c.volume || 0,
         openInterest: c.openInterest || 0,
       })),
-      puts: (options.puts || []).map((p: any) => ({
+      puts: (options.puts || []).map((p: YahooOption) => ({
         strike: p.strike,
         expiration: new Date(p.expiration * 1000).toISOString().split('T')[0],
         lastPrice: p.lastPrice || 0,
@@ -204,14 +222,16 @@ export async function getImpliedVolatility(
   }
 
   const options = optionType === 'call' ? chain.calls : chain.puts;
-  const option = options.find(o => Math.abs(o.strike - strike) < 0.5);
+  const option = options.find((o) => Math.abs(o.strike - strike) < 0.5);
 
   if (option && option.impliedVolatility > 0) {
     return option.impliedVolatility;
   }
 
   // If exact strike not found, interpolate from nearby strikes
-  const sortedByStrike = options.sort((a, b) => Math.abs(a.strike - strike) - Math.abs(b.strike - strike));
+  const sortedByStrike = options.sort(
+    (a, b) => Math.abs(a.strike - strike) - Math.abs(b.strike - strike)
+  );
   if (sortedByStrike.length > 0 && sortedByStrike[0].impliedVolatility > 0) {
     return sortedByStrike[0].impliedVolatility;
   }

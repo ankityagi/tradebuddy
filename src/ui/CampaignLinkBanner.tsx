@@ -52,7 +52,13 @@ export function CampaignLinkBanner({
           </div>
           <div className="flex gap-2 flex-shrink-0">
             <button
-              onClick={() => onDecide({ action: 'link', campaignId: activeCampaign.id, role: inferredRole as NonNullable<Trade['tradeRole']> })}
+              onClick={() =>
+                onDecide({
+                  action: 'link',
+                  campaignId: activeCampaign.id,
+                  role: inferredRole as NonNullable<Trade['tradeRole']>,
+                })
+              }
               className="px-3 py-1.5 text-xs font-semibold bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg transition-colors"
             >
               Link
@@ -88,7 +94,13 @@ export function CampaignLinkBanner({
         </div>
         <div className="flex gap-2 flex-shrink-0">
           <button
-            onClick={() => onDecide({ action: 'new', type: campaignType, role: inferredRole as NonNullable<Trade['tradeRole']> })}
+            onClick={() =>
+              onDecide({
+                action: 'new',
+                type: campaignType,
+                role: inferredRole as NonNullable<Trade['tradeRole']>,
+              })
+            }
             className="px-3 py-1.5 text-xs font-semibold bg-blue-600 hover:bg-blue-700 text-white rounded-lg transition-colors"
           >
             Start {typeLabel}

@@ -7,7 +7,12 @@ import { calculateGreeks, parseOptionType } from '../services/greeks';
 import { batchUpdateGreeks } from '../services/sheets';
 
 // Calculate R/R ratio based on strategy type
-function calculateRiskReward(strategy: string, premium: number, strike: number, qty: number): number | null {
+function calculateRiskReward(
+  strategy: string,
+  premium: number,
+  strike: number,
+  qty: number
+): number | null {
   if (!premium || !strike || !qty) return null;
 
   const strategyLower = strategy.toLowerCase();
@@ -23,7 +28,10 @@ function calculateRiskReward(strategy: string, premium: number, strike: number, 
   }
 
   // Long Put - profit is (strike - premium) if stock goes to 0, risk is premium
-  if (strategyLower === 'long put' || (strategyLower === 'put' && !strategyLower.includes('spread'))) {
+  if (
+    strategyLower === 'long put' ||
+    (strategyLower === 'put' && !strategyLower.includes('spread'))
+  ) {
     // R/R = (Max Profit) / Premium = (Strike * 100 * Qty - Premium) / Premium
     const maxProfit = capitalAtRisk - totalPremium;
     return maxProfit / totalPremium;
@@ -64,8 +72,8 @@ const viewConfigs: Record<ViewMode, ViewConfig> = {
     filterFn: (t) => t.status === 'closed',
     calculateTotal: (trades) => {
       const total = trades.reduce((sum, t) => sum + (t.realizedPL ?? 0), 0);
-      const winners = trades.filter(t => (t.realizedPL ?? 0) > 0).length;
-      const losers = trades.filter(t => (t.realizedPL ?? 0) < 0).length;
+      const winners = trades.filter((t) => (t.realizedPL ?? 0) > 0).length;
+      const losers = trades.filter((t) => (t.realizedPL ?? 0) < 0).length;
       return {
         value: `$${total.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`,
         detail: `${winners} winners, ${losers} losers`,
@@ -80,7 +88,7 @@ const viewConfigs: Record<ViewMode, ViewConfig> = {
       return leg?.side === 'sell';
     },
     calculateTotal: (trades) => {
-      const total = trades.reduce((sum, t) => sum + (t.entryPrice * t.quantity), 0);
+      const total = trades.reduce((sum, t) => sum + t.entryPrice * t.quantity, 0);
       return {
         value: `$${total.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`,
         detail: `${trades.length} sell trades`,
@@ -95,7 +103,7 @@ const viewConfigs: Record<ViewMode, ViewConfig> = {
       return t.status === 'open' && leg?.side === 'sell';
     },
     calculateTotal: (trades) => {
-      const total = trades.reduce((sum, t) => sum + (t.entryPrice * t.quantity), 0);
+      const total = trades.reduce((sum, t) => sum + t.entryPrice * t.quantity, 0);
       return {
         value: `$${total.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`,
         detail: `${trades.length} open positions`,
@@ -107,7 +115,7 @@ const viewConfigs: Record<ViewMode, ViewConfig> = {
     description: 'All closed trades - profitable vs losing',
     filterFn: (t) => t.status === 'closed',
     calculateTotal: (trades) => {
-      const winners = trades.filter(t => (t.realizedPL ?? 0) > 0).length;
+      const winners = trades.filter((t) => (t.realizedPL ?? 0) > 0).length;
       const total = trades.length;
       const winRate = total > 0 ? (winners / total) * 100 : 0;
       return {
@@ -169,7 +177,7 @@ export function TradesTable() {
   };
 
   const handleRefreshGreeks = async () => {
-    const openTrades = trades.filter(t => t.status === 'open');
+    const openTrades = trades.filter((t) => t.status === 'open');
     if (openTrades.length === 0) {
       alert('No open trades to calculate Greeks for.');
       return;
@@ -182,7 +190,13 @@ export function TradesTable() {
       const sheetUrl = getSheetUrl();
       const spreadsheetId = sheetUrl ? extractSpreadsheetId(sheetUrl) : null;
 
-      const updates: Array<{ ticker: string; tradeId: string; delta: number; iv: number; rr: number | null }> = [];
+      const updates: Array<{
+        ticker: string;
+        tradeId: string;
+        delta: number;
+        iv: number;
+        rr: number | null;
+      }> = [];
       const greeksMap = new Map<string, { delta: number; iv: number; rr: number | null }>();
 
       for (let i = 0; i < openTrades.length; i++) {
@@ -203,7 +217,12 @@ export function TradesTable() {
 
         if (greeks) {
           // Calculate R/R based on strategy
-          const rr = calculateRiskReward(trade.strategy, trade.entryPrice, leg.strike, trade.quantity);
+          const rr = calculateRiskReward(
+            trade.strategy,
+            trade.entryPrice,
+            leg.strike,
+            trade.quantity
+          );
 
           updates.push({
             ticker: trade.ticker,
@@ -223,21 +242,23 @@ export function TradesTable() {
       }
 
       // Update local trades state with calculated Greeks
-      setTrades(prevTrades => prevTrades.map(trade => {
-        const calculated = greeksMap.get(trade.id);
-        if (calculated) {
-          return {
-            ...trade,
-            metrics: {
-              ...trade.metrics,
-              delta: calculated.delta,
-              iv: calculated.iv,
-              rr: calculated.rr ?? undefined,
-            },
-          };
-        }
-        return trade;
-      }));
+      setTrades((prevTrades) =>
+        prevTrades.map((trade) => {
+          const calculated = greeksMap.get(trade.id);
+          if (calculated) {
+            return {
+              ...trade,
+              metrics: {
+                ...trade.metrics,
+                delta: calculated.delta,
+                iv: calculated.iv,
+                rr: calculated.rr ?? undefined,
+              },
+            };
+          }
+          return trade;
+        })
+      );
 
       setGreeksProgress('');
       alert(`Updated Greeks for ${updates.length} trades!`);
@@ -257,12 +278,13 @@ export function TradesTable() {
   const viewConfig = viewConfigs[currentView];
 
   // Most recent trade date across ALL trades (for the transfer indicator)
-  const lastTradeDate = trades.length > 0
-    ? trades.reduce((latest, t) =>
-        new Date(t.createdAt) > new Date(latest) ? t.createdAt : latest,
-        trades[0].createdAt
-      )
-    : null;
+  const lastTradeDate =
+    trades.length > 0
+      ? trades.reduce(
+          (latest, t) => (new Date(t.createdAt) > new Date(latest) ? t.createdAt : latest),
+          trades[0].createdAt
+        )
+      : null;
 
   // Filter trades - apply view filter first, then user filters
   let filteredTrades = trades;
@@ -370,9 +392,7 @@ export function TradesTable() {
             </Link>
           )}
           <h2 className="text-3xl font-bold text-white">{viewConfig.title}</h2>
-          {viewConfig.description && (
-            <p className="text-gray-400 mt-1">{viewConfig.description}</p>
-          )}
+          {viewConfig.description && <p className="text-gray-400 mt-1">{viewConfig.description}</p>}
         </div>
         <div className="flex gap-3">
           {currentView !== 'all' && (
@@ -405,9 +425,11 @@ export function TradesTable() {
           <div className="flex items-center justify-between">
             <div>
               <p className="text-emerald-100 text-sm uppercase tracking-wide">{viewConfig.title}</p>
-              <p className={`text-4xl font-bold mt-1 ${
-                viewTotal.value.startsWith('-') ? 'text-red-300' : ''
-              }`}>
+              <p
+                className={`text-4xl font-bold mt-1 ${
+                  viewTotal.value.startsWith('-') ? 'text-red-300' : ''
+                }`}
+              >
                 {viewTotal.value}
               </p>
               <p className="text-emerald-200 text-sm mt-1">{viewTotal.detail}</p>
@@ -459,9 +481,16 @@ export function TradesTable() {
 
         {lastTradeDate && (
           <div className="mt-3 flex items-center gap-2 px-3 py-2 bg-blue-500/10 border border-blue-500/30 rounded-lg">
-            <span className="text-blue-400 text-xs font-medium uppercase tracking-wide">Last trade entered:</span>
+            <span className="text-blue-400 text-xs font-medium uppercase tracking-wide">
+              Last trade entered:
+            </span>
             <span className="text-blue-300 font-semibold text-sm">
-              {new Date(lastTradeDate).toLocaleDateString('en-US', { weekday: 'short', year: 'numeric', month: 'short', day: 'numeric' })}
+              {new Date(lastTradeDate).toLocaleDateString('en-US', {
+                weekday: 'short',
+                year: 'numeric',
+                month: 'short',
+                day: 'numeric',
+              })}
             </span>
             <span className="text-blue-500/70 text-xs ml-2">— add trades after this date</span>
           </div>
@@ -499,12 +528,15 @@ export function TradesTable() {
                 <th className="px-4 py-3 text-left text-xs font-medium text-gray-400 uppercase tracking-wider">
                   Campaign
                 </th>
-                <th className={`px-4 py-3 text-left text-xs font-medium uppercase tracking-wider ${
-                  currentView === 'totalPremium' || currentView === 'outstandingPremium'
-                    ? 'text-emerald-400 bg-emerald-500/10'
-                    : 'text-gray-400'
-                }`}>
-                  Entry {(currentView === 'totalPremium' || currentView === 'outstandingPremium') && '*'}
+                <th
+                  className={`px-4 py-3 text-left text-xs font-medium uppercase tracking-wider ${
+                    currentView === 'totalPremium' || currentView === 'outstandingPremium'
+                      ? 'text-emerald-400 bg-emerald-500/10'
+                      : 'text-gray-400'
+                  }`}
+                >
+                  Entry{' '}
+                  {(currentView === 'totalPremium' || currentView === 'outstandingPremium') && '*'}
                 </th>
                 <th className="px-4 py-3 text-left text-xs font-medium text-gray-400 uppercase tracking-wider">
                   Delta
@@ -530,11 +562,13 @@ export function TradesTable() {
                 >
                   Created {sortField === 'createdAt' && (sortOrder === 'asc' ? '↑' : '↓')}
                 </th>
-                <th className={`px-4 py-3 text-left text-xs font-medium uppercase tracking-wider ${
-                  currentView === 'realizedPL' || currentView === 'winRate'
-                    ? 'text-emerald-400 bg-emerald-500/10'
-                    : 'text-gray-400'
-                }`}>
+                <th
+                  className={`px-4 py-3 text-left text-xs font-medium uppercase tracking-wider ${
+                    currentView === 'realizedPL' || currentView === 'winRate'
+                      ? 'text-emerald-400 bg-emerald-500/10'
+                      : 'text-gray-400'
+                  }`}
+                >
                   P/L {(currentView === 'realizedPL' || currentView === 'winRate') && '*'}
                 </th>
                 <th className="px-4 py-3 text-left text-xs font-medium text-gray-400 uppercase tracking-wider">
@@ -560,8 +594,11 @@ export function TradesTable() {
                     {trade.campaignId ? (
                       <Link to="/strategies" className="flex items-center gap-1.5 group">
                         <span className="text-xs font-semibold px-1.5 py-0.5 rounded bg-emerald-500/20 text-emerald-400 group-hover:bg-emerald-500/30">
-                          {trade.tradeRole === 'csp' || trade.tradeRole === 'cc' ? 'Wheel' :
-                           trade.tradeRole === 'leaps' || trade.tradeRole === 'short_call' ? 'PMCC' : 'Campaign'}
+                          {trade.tradeRole === 'csp' || trade.tradeRole === 'cc'
+                            ? 'Wheel'
+                            : trade.tradeRole === 'leaps' || trade.tradeRole === 'short_call'
+                              ? 'PMCC'
+                              : 'Campaign'}
                         </span>
                         <span className="text-xs text-gray-500 group-hover:text-gray-300">
                           {trade.tradeRole ?? ''}
@@ -571,41 +608,43 @@ export function TradesTable() {
                       <span className="text-xs text-gray-600">—</span>
                     )}
                   </td>
-                  <td className={`px-4 py-4 whitespace-nowrap ${
-                    currentView === 'totalPremium' || currentView === 'outstandingPremium'
-                      ? 'bg-emerald-500/10'
-                      : ''
-                  }`}>
-                    <div className={`text-sm ${
+                  <td
+                    className={`px-4 py-4 whitespace-nowrap ${
                       currentView === 'totalPremium' || currentView === 'outstandingPremium'
-                        ? 'text-emerald-400 font-semibold'
-                        : 'text-gray-300'
-                    }`}>{formatCurrency(trade.entryPrice)}</div>
-                  </td>
-                  <td className="px-4 py-4 whitespace-nowrap">
-                    <div className="text-sm text-gray-300">
-                      {trade.metrics.delta !== undefined
-                        ? trade.metrics.delta.toFixed(2)
-                        : 'N/A'}
+                        ? 'bg-emerald-500/10'
+                        : ''
+                    }`}
+                  >
+                    <div
+                      className={`text-sm ${
+                        currentView === 'totalPremium' || currentView === 'outstandingPremium'
+                          ? 'text-emerald-400 font-semibold'
+                          : 'text-gray-300'
+                      }`}
+                    >
+                      {formatCurrency(trade.entryPrice)}
                     </div>
                   </td>
                   <td className="px-4 py-4 whitespace-nowrap">
                     <div className="text-sm text-gray-300">
-                      {trade.metrics.iv !== undefined
-                        ? `${trade.metrics.iv.toFixed(1)}%`
-                        : 'N/A'}
+                      {trade.metrics.delta !== undefined ? trade.metrics.delta.toFixed(2) : 'N/A'}
                     </div>
                   </td>
                   <td className="px-4 py-4 whitespace-nowrap">
-                    <div className={`text-sm font-medium ${
-                      (() => {
+                    <div className="text-sm text-gray-300">
+                      {trade.metrics.iv !== undefined ? `${trade.metrics.iv.toFixed(1)}%` : 'N/A'}
+                    </div>
+                  </td>
+                  <td className="px-4 py-4 whitespace-nowrap">
+                    <div
+                      className={`text-sm font-medium ${(() => {
                         const dte = calculateDTE(trade);
                         if (dte === null) return 'text-gray-500';
                         if (dte <= 7) return 'text-red-400';
                         if (dte <= 14) return 'text-orange-400';
                         return 'text-gray-300';
-                      })()
-                    }`}>
+                      })()}`}
+                    >
                       {calculateDTE(trade) ?? 'N/A'}
                     </div>
                   </td>
@@ -628,11 +667,13 @@ export function TradesTable() {
                   <td className="px-4 py-4 whitespace-nowrap text-sm text-gray-500">
                     {formatDate(trade.createdAt)}
                   </td>
-                  <td className={`px-4 py-4 whitespace-nowrap ${
-                    currentView === 'realizedPL' || currentView === 'winRate'
-                      ? 'bg-emerald-500/10'
-                      : ''
-                  }`}>
+                  <td
+                    className={`px-4 py-4 whitespace-nowrap ${
+                      currentView === 'realizedPL' || currentView === 'winRate'
+                        ? 'bg-emerald-500/10'
+                        : ''
+                    }`}
+                  >
                     <div
                       className={`text-sm font-medium ${
                         trade.realizedPL !== undefined
@@ -656,10 +697,7 @@ export function TradesTable() {
                         Close
                       </button>
                     )}
-                    <Link
-                      to={`/edit/${trade.id}`}
-                      className="text-gray-400 hover:text-white"
-                    >
+                    <Link to={`/edit/${trade.id}`} className="text-gray-400 hover:text-white">
                       Edit
                     </Link>
                     <button

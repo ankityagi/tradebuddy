@@ -50,7 +50,8 @@ export function Dashboard() {
   const allocationByStrategy = calculateAllocationByStrategy(trades);
 
   // Determine trend direction for realized P&L
-  const plTrend: TrendDirection = stats.realizedPL > 0 ? 'up' : stats.realizedPL < 0 ? 'down' : 'neutral';
+  const plTrend: TrendDirection =
+    stats.realizedPL > 0 ? 'up' : stats.realizedPL < 0 ? 'down' : 'neutral';
 
   return (
     <div>
@@ -100,7 +101,11 @@ export function Dashboard() {
             <StatCard
               title="Premium Collected"
               value={formatCurrency(stats.premiumCollected)}
-              subtitle={stats.premiumPaid > 0 ? `Paid: ${formatCurrency(stats.premiumPaid)}` : 'All sell trades'}
+              subtitle={
+                stats.premiumPaid > 0
+                  ? `Paid: ${formatCurrency(stats.premiumPaid)}`
+                  : 'All sell trades'
+              }
               href="/trades?view=totalPremium"
             />
             <StatCard
@@ -134,15 +139,31 @@ export function Dashboard() {
               />
               <StatCard
                 title="Campaign Win Rate"
-                value={campaignStats.completedCampaigns > 0 ? formatPercent(campaignStats.campaignWinRate) : 'N/A'}
-                trend={campaignStats.campaignWinRate >= 50 ? 'up' : campaignStats.completedCampaigns > 0 ? 'down' : 'neutral'}
+                value={
+                  campaignStats.completedCampaigns > 0
+                    ? formatPercent(campaignStats.campaignWinRate)
+                    : 'N/A'
+                }
+                trend={
+                  campaignStats.campaignWinRate >= 50
+                    ? 'up'
+                    : campaignStats.completedCampaigns > 0
+                      ? 'down'
+                      : 'neutral'
+                }
                 subtitle="By completed campaign"
                 href="/strategies"
               />
               <StatCard
                 title="Campaign P&L"
                 value={formatCurrency(campaignStats.totalCampaignPL)}
-                trend={campaignStats.totalCampaignPL > 0 ? 'up' : campaignStats.totalCampaignPL < 0 ? 'down' : 'neutral'}
+                trend={
+                  campaignStats.totalCampaignPL > 0
+                    ? 'up'
+                    : campaignStats.totalCampaignPL < 0
+                      ? 'down'
+                      : 'neutral'
+                }
                 subtitle={`${campaignStats.totalCampaigns} total campaigns`}
                 href="/strategies"
               />
@@ -152,10 +173,7 @@ export function Dashboard() {
           {/* Charts Row */}
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 mb-6">
             <PerformanceChart data={monthlyData} />
-            <AllocationChart
-              byTicker={allocationByTicker}
-              byStrategy={allocationByStrategy}
-            />
+            <AllocationChart byTicker={allocationByTicker} byStrategy={allocationByStrategy} />
           </div>
 
           {/* Monthly Returns Table */}

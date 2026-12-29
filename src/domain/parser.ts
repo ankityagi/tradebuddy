@@ -82,7 +82,9 @@ function parseDescriptionLine(s: string) {
   // PUT (IREN) ... JAN 16 26 $45 (100 SHS) (Margin)
   const tickerM = s.match(/\(([A-Z]{1,6})\)/);
   const typeM = s.match(/\b(PUT|CALL)\b/i);
-  const expiryM = s.match(/(JAN|FEB|MAR|APR|MAY|JUN|JUL|AUG|SEP|OCT|NOV|DEC)\s+(\d{1,2})\s+(\d{2,4})\b/i);
+  const expiryM = s.match(
+    /(JAN|FEB|MAR|APR|MAY|JUN|JUL|AUG|SEP|OCT|NOV|DEC)\s+(\d{1,2})\s+(\d{2,4})\b/i
+  );
   const strikeM = s.match(/\$(\d+(?:\.\d{1,2})?)/);
   const sizeM = s.match(/\((\d+)\s*SHS\)/i);
   const margin = /\(Margin\)/i.test(s);
@@ -169,9 +171,9 @@ export function parseTradeText(raw: string): ParsedTrade[] {
     const expired = /\bEXPIRED\b/i.test(blk);
 
     const parsed: ParsedTrade = {
-      action: expired ? 'expired' : (action as any),
-      openClose: expired ? null : (openClose as any),
-      type: (symbolInfo?.type ?? descInfo.type) as any,
+      action: expired ? 'expired' : action,
+      openClose: expired ? null : openClose,
+      type: symbolInfo?.type ?? descInfo.type,
       ticker: symbolInfo?.ticker ?? descInfo.ticker ?? null,
       expiry: symbolInfo?.expiry ?? descInfo.expiry ?? null,
       strike: symbolInfo?.strike ?? descInfo.strike ?? null,

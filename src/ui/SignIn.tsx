@@ -9,9 +9,7 @@ export function SignIn() {
     <div className="min-h-[60vh] flex flex-col items-center justify-center">
       <div className="bg-white rounded-lg shadow-lg p-8 max-w-md text-center">
         <h1 className="text-3xl font-bold text-gray-800 mb-2">TradeBuddy</h1>
-        <p className="text-gray-600 mb-8">
-          Track your options trades with Google Sheets
-        </p>
+        <p className="text-gray-600 mb-8">Track your options trades with Google Sheets</p>
 
         <div className="space-y-4">
           <button
@@ -55,9 +53,13 @@ export function SignIn() {
         </div>
 
         <div className="mt-6 pt-4 border-t text-xs text-gray-400">
-          <Link to="/privacy" className="hover:text-blue-600">Privacy Policy</Link>
+          <Link to="/privacy" className="hover:text-blue-600">
+            Privacy Policy
+          </Link>
           <span className="mx-2">•</span>
-          <Link to="/terms" className="hover:text-blue-600">Terms of Service</Link>
+          <Link to="/terms" className="hover:text-blue-600">
+            Terms of Service
+          </Link>
         </div>
       </div>
     </div>

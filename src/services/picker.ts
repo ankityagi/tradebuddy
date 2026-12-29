@@ -2,8 +2,6 @@
 // Allows users to select files from their Google Drive
 // Selected files get drive.file scope access
 
-import { GOOGLE_CLIENT_ID } from '../config';
-
 // Google Picker API types
 declare global {
   interface Window {
@@ -136,7 +134,7 @@ export async function createNewSpreadsheet(
   const response = await fetch('https://sheets.googleapis.com/v4/spreadsheets', {
     method: 'POST',
     headers: {
-      'Authorization': `Bearer ${accessToken}`,
+      Authorization: `Bearer ${accessToken}`,
       'Content-Type': 'application/json',
     },
     body: JSON.stringify({

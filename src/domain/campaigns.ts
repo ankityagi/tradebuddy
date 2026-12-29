@@ -11,8 +11,12 @@ import type { Campaign, Trade, WheelPhase, PMCCPhase } from './types';
  */
 export function campaignPremiumCollected(campaign: Campaign, trades: Trade[]): number {
   return trades
-    .filter(t => t.campaignId === campaign.id && t.tradeRole &&
-      ['csp', 'cc', 'roll', 'short_call'].includes(t.tradeRole))
+    .filter(
+      (t) =>
+        t.campaignId === campaign.id &&
+        t.tradeRole &&
+        ['csp', 'cc', 'roll', 'short_call'].includes(t.tradeRole)
+    )
     .reduce((sum, t) => {
       const leg = t.legs[0];
       const isStock = leg?.type === 'stock' || t.strategy.toLowerCase() === 'stock';
@@ -27,9 +31,8 @@ export function campaignPremiumCollected(campaign: Campaign, trades: Trade[]): n
  * Number of contracts in the campaign (derived from the first CSP or LEAPS trade).
  */
 export function campaignContracts(campaign: Campaign, trades: Trade[]): number {
-  const anchor = trades.find(t =>
-    t.campaignId === campaign.id &&
-    (t.tradeRole === 'csp' || t.tradeRole === 'leaps')
+  const anchor = trades.find(
+    (t) => t.campaignId === campaign.id && (t.tradeRole === 'csp' || t.tradeRole === 'leaps')
   );
   return anchor?.quantity ?? 1;
 }
@@ -55,7 +58,7 @@ export function pmccACB(campaign: Campaign, trades: Trade[]): number | null {
   if (campaign.type !== 'pmcc' || campaign.leapsCost == null) return null;
   const contracts = campaignContracts(campaign, trades);
   const shortCallPremium = trades
-    .filter(t => t.campaignId === campaign.id && t.tradeRole === 'short_call')
+    .filter((t) => t.campaignId === campaign.id && t.tradeRole === 'short_call')
     .reduce((sum, t) => sum + t.entryPrice * t.quantity * 100 - (t.fee ?? 0), 0);
   return campaign.leapsCost - shortCallPremium / (contracts * 100);
 }
@@ -65,7 +68,7 @@ export function pmccACB(campaign: Campaign, trades: Trade[]): number | null {
  */
 export function campaignNetPL(campaign: Campaign, trades: Trade[]): number {
   return trades
-    .filter(t => {
+    .filter((t) => {
       if (t.campaignId !== campaign.id) return false;
       if (t.status !== 'closed') return false;
       if (t.realizedPL == null) return false;
@@ -118,12 +121,18 @@ export function nextWheelPhase(
   event: 'csp_added' | 'assigned' | 'cc_added' | 'called_away' | 'exited'
 ): WheelPhase {
   switch (event) {
-    case 'csp_added': return 'selling_puts';
-    case 'assigned': return 'assigned';
-    case 'cc_added': return 'selling_calls';
-    case 'called_away': return 'called_away';
-    case 'exited': return 'exited';
-    default: return current;
+    case 'csp_added':
+      return 'selling_puts';
+    case 'assigned':
+      return 'assigned';
+    case 'cc_added':
+      return 'selling_calls';
+    case 'called_away':
+      return 'called_away';
+    case 'exited':
+      return 'exited';
+    default:
+      return current;
   }
 }
 
@@ -156,8 +165,4 @@ export const WHEEL_PHASES: WheelPhase[] = [
 /**
  * PMCC phase ordered list for progress display.
  */
-export const PMCC_PHASES: PMCCPhase[] = [
-  'leaps_open',
-  'selling_calls',
-  'closed',
-];
+export const PMCC_PHASES: PMCCPhase[] = ['leaps_open', 'selling_calls', 'closed'];

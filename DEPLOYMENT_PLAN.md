@@ -12,6 +12,7 @@ TradeBuddy is a **frontend-only React SPA** built with Vite. Since there's no ba
 ## Recommended Option: Vercel (Free)
 
 ### Why Vercel?
+
 - **Free tier**: Generous limits (100GB bandwidth/month, unlimited sites)
 - **Perfect for Vite/React**: Zero-config deployment
 - **Global CDN**: Fast load times worldwide
@@ -21,14 +22,15 @@ TradeBuddy is a **frontend-only React SPA** built with Vite. Since there's no ba
 - **Handles 10+ users easily**: CDN-backed, can handle thousands
 
 ### Free Tier Limits
-| Resource | Limit |
-|----------|-------|
-| Bandwidth | 100 GB/month |
-| Builds | 6,000 minutes/month |
-| Serverless Functions | 100 GB-hrs/month |
-| Team Members | 1 (personal) |
 
-*For a static SPA with ~10 users, you won't come close to these limits.*
+| Resource             | Limit               |
+| -------------------- | ------------------- |
+| Bandwidth            | 100 GB/month        |
+| Builds               | 6,000 minutes/month |
+| Serverless Functions | 100 GB-hrs/month    |
+| Team Members         | 1 (personal)        |
+
+_For a static SPA with ~10 users, you won't come close to these limits._
 
 ---
 
@@ -81,7 +83,7 @@ Google requires these URLs for production apps:
    - Terms of Service: `https://your-app.vercel.app/terms`
 2. Add these URLs in OAuth consent screen → **App domain** section
 
-*Tip: Simple markdown pages are fine - they just need to exist.*
+_Tip: Simple markdown pages are fine - they just need to exist._
 
 #### Step 3: Review Scopes
 
@@ -104,16 +106,18 @@ Google requires these URLs for production apps:
 
 **For sensitive scopes (`spreadsheets`)**, Google may require verification:
 
-| Scenario | What Happens |
-|----------|--------------|
-| **< 100 users** | Usually no verification needed |
-| **> 100 users** | Google may request verification |
-| **Unverified** | Users see warning but can proceed |
+| Scenario        | What Happens                      |
+| --------------- | --------------------------------- |
+| **< 100 users** | Usually no verification needed    |
+| **> 100 users** | Google may request verification   |
+| **Unverified**  | Users see warning but can proceed |
 
 **If unverified, users will see:**
+
 > "Google hasn't verified this app"
 
 Users can still proceed by clicking:
+
 1. **Advanced** → **Go to TradeBuddy (unsafe)**
 
 **To complete verification (if requested):**
@@ -127,6 +131,7 @@ Users can still proceed by clicking:
 #### Quick Path for Small Teams (< 100 users)
 
 If you have fewer than 100 users, you can skip verification:
+
 1. Publish the app (Step 4)
 2. Tell users to click through the "unverified app" warning
 3. This is perfectly fine for personal/team use
@@ -173,15 +178,11 @@ Create `vercel.json` for SPA routing:
 
 ```json
 {
-  "rewrites": [
-    { "source": "/(.*)", "destination": "/index.html" }
-  ],
+  "rewrites": [{ "source": "/(.*)", "destination": "/index.html" }],
   "headers": [
     {
       "source": "/assets/(.*)",
-      "headers": [
-        { "key": "Cache-Control", "value": "public, max-age=31536000, immutable" }
-      ]
+      "headers": [{ "key": "Cache-Control", "value": "public, max-age=31536000, immutable" }]
     }
   ]
 }
@@ -191,16 +192,17 @@ Create `vercel.json` for SPA routing:
 
 ## Alternative Free Options
 
-| Platform | Pros | Cons |
-|----------|------|------|
-| **Netlify** | Similar to Vercel, great free tier | Slightly lower bandwidth (100GB) |
-| **Cloudflare Pages** | Unlimited bandwidth, fast CDN | Newer, less mature |
-| **GitHub Pages** | Free, integrated with repo | No env vars at build, manual config needed |
-| **Render** | Simple static hosting | 100GB bandwidth limit |
+| Platform             | Pros                               | Cons                                       |
+| -------------------- | ---------------------------------- | ------------------------------------------ |
+| **Netlify**          | Similar to Vercel, great free tier | Slightly lower bandwidth (100GB)           |
+| **Cloudflare Pages** | Unlimited bandwidth, fast CDN      | Newer, less mature                         |
+| **GitHub Pages**     | Free, integrated with repo         | No env vars at build, manual config needed |
+| **Render**           | Simple static hosting              | 100GB bandwidth limit                      |
 
 ### Quick Comparison for 10+ Users
 
 All options above can easily handle 10+ concurrent users. A static SPA typically:
+
 - Uses ~500KB-2MB per page load
 - Caches assets in browser
 - Makes API calls directly to Google (not our hosting)
@@ -264,12 +266,14 @@ If usage grows significantly:
 ## Implementation Tasks
 
 ### Vercel Setup
+
 1. [x] Create `vercel.json` configuration
 2. [ ] Connect repository to Vercel
 3. [ ] Configure environment variables (`VITE_GOOGLE_CLIENT_ID`)
 4. [ ] Deploy and verify build works
 
 ### Google OAuth Production
+
 5. [ ] Update authorized JavaScript origins with Vercel domain
 6. [ ] Update authorized redirect URIs with Vercel domain
 7. [ ] Fill out OAuth consent screen (app name, emails, logo)
@@ -279,6 +283,7 @@ If usage grows significantly:
 11. [ ] (If required) Complete Google verification for sensitive scopes
 
 ### Final Testing
+
 12. [ ] Test Google OAuth sign-in on production
 13. [ ] Test Google Sheets integration
 14. [ ] Test on mobile browsers

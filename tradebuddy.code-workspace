@@ -1,13 +1,13 @@
 {
-	"folders": [
-		{
-			"path": "../studybuddy"
-		},
-		{
-			"path": "."
-		}
-	],
-	"settings": {
-		"makefile.configureOnOpen": false
-	}
+  "folders": [
+    {
+      "path": "../studybuddy",
+    },
+    {
+      "path": ".",
+    },
+  ],
+  "settings": {
+    "makefile.configureOnOpen": false,
+  },
 }
