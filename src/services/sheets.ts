@@ -83,8 +83,13 @@ async function sheetsRequest(endpoint: string, options: RequestInit = {}): Promi
   return response;
 }
 
+// Subset of the Sheets API spreadsheet resource used by this app
+interface SpreadsheetInfo {
+  sheets?: Array<{ properties: { sheetId: number; title: string } }>;
+}
+
 // In-memory cache for spreadsheet metadata (tab list rarely changes)
-const spreadsheetInfoCache = new Map<string, { data: any; expiresAt: number }>();
+const spreadsheetInfoCache = new Map<string, { data: SpreadsheetInfo; expiresAt: number }>();
 const SPREADSHEET_INFO_TTL_MS = 60_000; // 60 seconds
 
 export function invalidateSpreadsheetInfoCache(spreadsheetId: string) {
@@ -92,13 +97,13 @@ export function invalidateSpreadsheetInfoCache(spreadsheetId: string) {
 }
 
 // Get spreadsheet metadata (tabs, etc.) — cached for 60s to reduce quota usage
-export async function getSpreadsheetInfo(spreadsheetId: string) {
+export async function getSpreadsheetInfo(spreadsheetId: string): Promise<SpreadsheetInfo> {
   const cached = spreadsheetInfoCache.get(spreadsheetId);
   if (cached && Date.now() < cached.expiresAt) {
     return cached.data;
   }
   const response = await sheetsRequest(`/${spreadsheetId}`);
-  const data = await response.json();
+  const data: SpreadsheetInfo = await response.json();
   spreadsheetInfoCache.set(spreadsheetId, {
     data,
     expiresAt: Date.now() + SPREADSHEET_INFO_TTL_MS,
@@ -127,13 +132,13 @@ export async function validateSheetAccess(sheetUrl: string): Promise<boolean> {
 // Get all sheet tab names
 export async function getSheetTabs(spreadsheetId: string): Promise<string[]> {
   const info = await getSpreadsheetInfo(spreadsheetId);
-  return info.sheets?.map((s: any) => s.properties.title) || [];
+  return info.sheets?.map((s) => s.properties.title) || [];
 }
 
 // Get sheet ID by tab name (needed for duplication)
 async function getSheetId(spreadsheetId: string, tabName: string): Promise<number | null> {
   const info = await getSpreadsheetInfo(spreadsheetId);
-  const sheet = info.sheets?.find((s: any) => s.properties.title === tabName);
+  const sheet = info.sheets?.find((s) => s.properties.title === tabName);
   return sheet?.properties?.sheetId ?? null;
 }
 

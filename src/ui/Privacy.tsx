@@ -93,7 +93,7 @@ export function Privacy() {
                 target="_blank"
                 rel="noopener noreferrer"
               >
-                Google's Privacy Policy
+                Google&apos;s Privacy Policy
               </a>
               .
             </p>

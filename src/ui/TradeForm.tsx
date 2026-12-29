@@ -248,7 +248,7 @@ export function TradeForm() {
     }
   };
 
-  const updateLeg = (index: number, field: keyof Leg, value: any) => {
+  const updateLeg = (index: number, field: keyof Leg, value: Leg[keyof Leg]) => {
     const newLegs = [...formData.legs];
     newLegs[index] = { ...newLegs[index], [field]: value };
     setFormData({ ...formData, legs: newLegs });

@@ -68,8 +68,8 @@ export function Terms() {
           <section className="bg-gray-800 rounded-xl border border-gray-700 p-6">
             <h2 className="text-xl font-semibold text-white mb-3">Disclaimer of Warranties</h2>
             <p className="text-gray-400 mb-3">
-              TradeBuddy is provided "as is" without warranties of any kind. We do not guarantee
-              that:
+              TradeBuddy is provided &quot;as is&quot; without warranties of any kind. We do not
+              guarantee that:
             </p>
             <ul className="list-disc list-inside text-gray-400 space-y-2">
               <li>The service will be uninterrupted or error-free</li>

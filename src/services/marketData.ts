@@ -126,6 +126,18 @@ async function getStockPriceViaProxy(symbol: string): Promise<StockQuote> {
   return quote;
 }
 
+/** Option contract as returned by the Yahoo Finance options endpoint */
+interface YahooOption {
+  strike: number;
+  expiration: number; // Unix timestamp (seconds)
+  lastPrice?: number;
+  bid?: number;
+  ask?: number;
+  impliedVolatility?: number;
+  volume?: number;
+  openInterest?: number;
+}
+
 /**
  * Fetch options chain data for a symbol
  */
@@ -167,7 +179,7 @@ export async function getOptionsChain(
     return {
       expirationDates: result.expirationDates || [],
       strikes: result.strikes || [],
-      calls: (options.calls || []).map((c: any) => ({
+      calls: (options.calls || []).map((c: YahooOption) => ({
         strike: c.strike,
         expiration: new Date(c.expiration * 1000).toISOString().split('T')[0],
         lastPrice: c.lastPrice || 0,
@@ -177,7 +189,7 @@ export async function getOptionsChain(
         volume: c.volume || 0,
         openInterest: c.openInterest || 0,
       })),
-      puts: (options.puts || []).map((p: any) => ({
+      puts: (options.puts || []).map((p: YahooOption) => ({
         strike: p.strike,
         expiration: new Date(p.expiration * 1000).toISOString().split('T')[0],
         lastPrice: p.lastPrice || 0,

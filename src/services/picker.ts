@@ -2,8 +2,6 @@
 // Allows users to select files from their Google Drive
 // Selected files get drive.file scope access
 
-import { GOOGLE_CLIENT_ID } from '../config';
-
 // Google Picker API types
 declare global {
   interface Window {

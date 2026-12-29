@@ -2,7 +2,6 @@ import React, { useState, useEffect } from 'react';
 import { useAuth } from '../context/AuthContext';
 import { initializeSummaryTab } from '../services/sheets';
 import { loadPickerApi, openSpreadsheetPicker, createNewSpreadsheet } from '../services/picker';
-import { extractSpreadsheetId } from '../services/auth';
 
 export function SheetSetup() {
   const { user, accessToken, setSheetUrl } = useAuth();

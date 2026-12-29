@@ -365,8 +365,8 @@ export function LandingPage() {
               <div>
                 <h3 className="text-lg font-semibold text-white mb-2">Google Sheets Sync</h3>
                 <p className="text-gray-400">
-                  Every trade syncs to your Google Sheet. Use Sheets' formulas, charts, and sharing
-                  features.
+                  Every trade syncs to your Google Sheet. Use Sheets&apos; formulas, charts, and
+                  sharing features.
                 </p>
               </div>
             </div>
@@ -391,7 +391,7 @@ export function LandingPage() {
               <div>
                 <h3 className="text-lg font-semibold text-white mb-2">Trade Assessment</h3>
                 <p className="text-gray-400">
-                  Get instant feedback on your trade's risk profile before you enter.
+                  Get instant feedback on your trade&apos;s risk profile before you enter.
                 </p>
               </div>
             </div>

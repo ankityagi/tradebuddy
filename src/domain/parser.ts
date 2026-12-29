@@ -171,9 +171,9 @@ export function parseTradeText(raw: string): ParsedTrade[] {
     const expired = /\bEXPIRED\b/i.test(blk);
 
     const parsed: ParsedTrade = {
-      action: expired ? 'expired' : (action as any),
-      openClose: expired ? null : (openClose as any),
-      type: (symbolInfo?.type ?? descInfo.type) as any,
+      action: expired ? 'expired' : action,
+      openClose: expired ? null : openClose,
+      type: symbolInfo?.type ?? descInfo.type,
       ticker: symbolInfo?.ticker ?? descInfo.ticker ?? null,
       expiry: symbolInfo?.expiry ?? descInfo.expiry ?? null,
       strike: symbolInfo?.strike ?? descInfo.strike ?? null,

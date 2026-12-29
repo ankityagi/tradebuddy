@@ -1,7 +1,6 @@
 // Greeks Calculation Service
 // Uses Black-Scholes model to calculate option Greeks
 
-import * as blackScholes from '@uqee/black-scholes';
 import { getStockPrice, getImpliedVolatility } from './marketData';
 
 // Current risk-free rate (approximate US Treasury rate)
@@ -214,7 +213,7 @@ export async function calculateGreeksForMultiple(
   const batchSize = 3;
   for (let i = 0; i < options.length; i += batchSize) {
     const batch = options.slice(i, i + batchSize);
-    const promises = batch.map(async (option, idx) => {
+    const promises = batch.map(async (option) => {
       const key = `${option.ticker}-${option.strike}-${option.expiry}`;
       const greeks = await calculateGreeks(option);
       results.set(key, greeks);

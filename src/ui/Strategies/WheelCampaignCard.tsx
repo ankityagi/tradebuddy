@@ -140,7 +140,7 @@ export function WheelCampaignCard({ campaign, trades, onComplete }: WheelCampaig
           <div className="bg-gray-700/50 rounded-lg p-3 col-span-2">
             <p className="text-xs text-gray-400">Adjusted Cost Basis (breakeven)</p>
             <p className="text-sm font-bold text-white">${acb.toFixed(2)}/shr</p>
-            <p className="text-xs text-gray-500 mt-0.5">Don't sell a CC below this price</p>
+            <p className="text-xs text-gray-500 mt-0.5">Don&apos;t sell a CC below this price</p>
           </div>
         ) : (
           campaign.assignedStrike == null && (
