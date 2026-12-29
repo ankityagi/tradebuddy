@@ -33,9 +33,7 @@ export function StatCard({ title, value, trend = 'neutral', subtitle, href }: St
           {value}
         </p>
       </div>
-      {subtitle && (
-        <p className="mt-1 text-sm text-gray-500">{subtitle}</p>
-      )}
+      {subtitle && <p className="mt-1 text-sm text-gray-500">{subtitle}</p>}
     </>
   );
 
@@ -50,9 +48,5 @@ export function StatCard({ title, value, trend = 'neutral', subtitle, href }: St
     );
   }
 
-  return (
-    <div className="bg-gray-800 rounded-xl border border-gray-700 p-6">
-      {content}
-    </div>
-  );
+  return <div className="bg-gray-800 rounded-xl border border-gray-700 p-6">{content}</div>;
 }

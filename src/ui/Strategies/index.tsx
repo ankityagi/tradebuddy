@@ -33,8 +33,8 @@ export function StrategiesPage() {
     load();
   }, []);
 
-  const active = campaigns.filter(c => c.status === 'active');
-  const completed = campaigns.filter(c => c.status === 'completed');
+  const active = campaigns.filter((c) => c.status === 'active');
+  const completed = campaigns.filter((c) => c.status === 'completed');
 
   const handleComplete = async (campaign: Campaign) => {
     const updated: Campaign = {
@@ -44,7 +44,7 @@ export function StrategiesPage() {
       completedAt: new Date().toISOString(),
     };
     await updateCampaign(updated);
-    setCampaigns(prev => prev.map(c => c.id === updated.id ? updated : c));
+    setCampaigns((prev) => prev.map((c) => (c.id === updated.id ? updated : c)));
   };
 
   if (loading) {
@@ -80,8 +80,8 @@ export function StrategiesPage() {
         <div className="bg-gray-800 rounded-2xl border border-gray-700 p-12 text-center">
           <h3 className="text-xl font-semibold text-white mb-2">No campaigns yet</h3>
           <p className="text-gray-400 mb-6">
-            Start a Wheel or PMCC campaign by pasting a trade confirmation.
-            Sell a CSP to start a Wheel, or buy a LEAPS call to start a PMCC.
+            Start a Wheel or PMCC campaign by pasting a trade confirmation. Sell a CSP to start a
+            Wheel, or buy a LEAPS call to start a PMCC.
           </p>
           <Link
             to="/paste"
@@ -99,7 +99,7 @@ export function StrategiesPage() {
                 Active <span className="text-gray-400 font-normal text-sm">({active.length})</span>
               </h3>
               <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-                {active.map(c => renderCard(c, trades, handleComplete))}
+                {active.map((c) => renderCard(c, trades, handleComplete))}
               </div>
             </section>
           )}
@@ -108,10 +108,11 @@ export function StrategiesPage() {
           {completed.length > 0 && (
             <section>
               <h3 className="text-lg font-semibold text-white mb-4">
-                Completed <span className="text-gray-400 font-normal text-sm">({completed.length})</span>
+                Completed{' '}
+                <span className="text-gray-400 font-normal text-sm">({completed.length})</span>
               </h3>
               <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-                {completed.map(c => renderCard(c, trades, handleComplete))}
+                {completed.map((c) => renderCard(c, trades, handleComplete))}
               </div>
             </section>
           )}
@@ -123,7 +124,21 @@ export function StrategiesPage() {
 
 function renderCard(campaign: Campaign, trades: Trade[], onComplete: (c: Campaign) => void) {
   if (campaign.type === 'wheel') {
-    return <WheelCampaignCard key={campaign.id} campaign={campaign} trades={trades} onComplete={onComplete} />;
+    return (
+      <WheelCampaignCard
+        key={campaign.id}
+        campaign={campaign}
+        trades={trades}
+        onComplete={onComplete}
+      />
+    );
   }
-  return <PMCCCampaignCard key={campaign.id} campaign={campaign} trades={trades} onComplete={onComplete} />;
+  return (
+    <PMCCCampaignCard
+      key={campaign.id}
+      campaign={campaign}
+      trades={trades}
+      onComplete={onComplete}
+    />
+  );
 }

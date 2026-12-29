@@ -5,7 +5,13 @@
  * using Google Sheets as the backend storage.
  */
 
-import type { Trade, CreateTradeInput, UpdateTradeInput, Campaign, CreateCampaignInput } from '../domain/types';
+import type {
+  Trade,
+  CreateTradeInput,
+  UpdateTradeInput,
+  Campaign,
+  CreateCampaignInput,
+} from '../domain/types';
 import { getSheetUrl, extractSpreadsheetId } from '../services/auth';
 import * as sheets from '../services/sheets';
 
@@ -48,7 +54,12 @@ function parseSide(type: string): 'buy' | 'sell' {
     return 'sell';
   }
   if (typeLower === 'stock sell') return 'sell';
-  if (typeLower.includes('buy') || typeLower === 'stock' || typeLower === 'put' || typeLower === 'call') {
+  if (
+    typeLower.includes('buy') ||
+    typeLower === 'stock' ||
+    typeLower === 'put' ||
+    typeLower === 'call'
+  ) {
     return 'buy';
   }
   return 'sell';
@@ -108,7 +119,10 @@ function formatDateForSheet(isoDate: string): string {
 /**
  * Convert Trade to SheetTrade (for creating/updating)
  */
-function tradeToSheetTrade(trade: Trade | CreateTradeInput, ticker: string): Omit<sheets.SheetTrade, 'id'> {
+function tradeToSheetTrade(
+  trade: Trade | CreateTradeInput,
+  ticker: string
+): Omit<sheets.SheetTrade, 'id'> {
   const leg = trade.legs[0]; // Use first leg for single option trades
   const isCall = leg?.type === 'call';
   const isSell = leg?.side === 'sell';
@@ -149,7 +163,8 @@ function tradeToSheetTrade(trade: Trade | CreateTradeInput, ticker: string): Omi
   // Extract fees (commission + fees) from source.parsed if available
   let fee: number | null = null;
   if (trade.source?.parsed) {
-    const commission = typeof trade.source.parsed.commission === 'number' ? trade.source.parsed.commission : 0;
+    const commission =
+      typeof trade.source.parsed.commission === 'number' ? trade.source.parsed.commission : 0;
     const fees = typeof trade.source.parsed.fees === 'number' ? trade.source.parsed.fees : 0;
     fee = commission + fees;
     if (fee === 0) fee = null;
@@ -222,7 +237,7 @@ export async function getTrade(id: string): Promise<Trade | undefined> {
   const allTrades = await sheets.getAllTrades(spreadsheetId);
 
   for (const [ticker, trades] of allTrades) {
-    const found = trades.find(t => t.id === id);
+    const found = trades.find((t) => t.id === id);
     if (found) {
       return sheetTradeToTrade(found, ticker);
     }
@@ -256,7 +271,7 @@ export async function getAllTrades(): Promise<Trade[]> {
  */
 export async function getOpenTrades(): Promise<Trade[]> {
   const all = await getAllTrades();
-  return all.filter(t => t.status === 'open');
+  return all.filter((t) => t.status === 'open');
 }
 
 /**
@@ -264,7 +279,7 @@ export async function getOpenTrades(): Promise<Trade[]> {
  */
 export async function getClosedTrades(): Promise<Trade[]> {
   const all = await getAllTrades();
-  return all.filter(t => t.status === 'closed');
+  return all.filter((t) => t.status === 'closed');
 }
 
 /**
@@ -357,7 +372,12 @@ function sheetCampaignToCampaign(sc: sheets.SheetCampaign): Campaign {
     type: sc.type as Campaign['type'],
     status: sc.status as Campaign['status'],
     phase: sc.phase as Campaign['phase'],
-    tradeIds: sc.tradeIds ? sc.tradeIds.split(',').map(s => s.trim()).filter(Boolean) : [],
+    tradeIds: sc.tradeIds
+      ? sc.tradeIds
+          .split(',')
+          .map((s) => s.trim())
+          .filter(Boolean)
+      : [],
     assignedStrike: sc.assignedStrike ?? undefined,
     assignedAt: sc.assignedAt || undefined,
     leapsCost: sc.leapsCost ?? undefined,
@@ -402,8 +422,8 @@ export async function getCampaigns(): Promise<Campaign[]> {
  */
 export async function getActiveCampaigns(ticker?: string): Promise<Campaign[]> {
   const all = await getCampaigns();
-  return all.filter(c =>
-    c.status === 'active' && (!ticker || c.ticker.toUpperCase() === ticker.toUpperCase())
+  return all.filter(
+    (c) => c.status === 'active' && (!ticker || c.ticker.toUpperCase() === ticker.toUpperCase())
   );
 }
 
@@ -412,7 +432,7 @@ export async function getActiveCampaigns(ticker?: string): Promise<Campaign[]> {
  */
 export async function getCampaignById(id: string): Promise<Campaign | undefined> {
   const all = await getCampaigns();
-  return all.find(c => c.id === id);
+  return all.find((c) => c.id === id);
 }
 
 /**
@@ -453,7 +473,8 @@ export async function linkTradeToCampaign(
   if (!trade) throw new Error(`Trade ${tradeId} not found`);
 
   // If linking a stock assignment, set assignedStrike on the campaign
-  const isStockAssignment = tradeRole === 'assignment' &&
+  const isStockAssignment =
+    tradeRole === 'assignment' &&
     (trade.legs[0]?.type === 'stock' || trade.strategy.toLowerCase() === 'stock');
   if (isStockAssignment && campaign.type === 'wheel') {
     campaign.assignedStrike = trade.entryPrice;

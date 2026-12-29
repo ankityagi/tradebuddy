@@ -22,9 +22,13 @@ function isCreditPosition(trade: Trade): boolean {
 
 export function CloseTradeModal({ trade, onClose, onComplete }: CloseTradeModalProps) {
   const autoIsCredit = isCreditPosition(trade);
-  const [positionType, setPositionType] = useState<'credit' | 'debit'>(autoIsCredit ? 'credit' : 'debit');
+  const [positionType, setPositionType] = useState<'credit' | 'debit'>(
+    autoIsCredit ? 'credit' : 'debit'
+  );
   const isCredit = positionType === 'credit';
-  const [closeMethod, setCloseMethod] = useState<CloseMethod>(autoIsCredit ? 'expired' : 'bought_to_close');
+  const [closeMethod, setCloseMethod] = useState<CloseMethod>(
+    autoIsCredit ? 'expired' : 'bought_to_close'
+  );
   const [exitPrice, setExitPrice] = useState<number>(0);
   const [assignmentPrice, setAssignmentPrice] = useState<number>(0);
   const [loading, setLoading] = useState(false);
@@ -33,7 +37,8 @@ export function CloseTradeModal({ trade, onClose, onComplete }: CloseTradeModalP
 
   const fee = trade.fee ?? 0;
 
-  const isPut = trade.legs[0]?.type === 'put' ||
+  const isPut =
+    trade.legs[0]?.type === 'put' ||
     trade.strategy.toLowerCase().includes('put') ||
     trade.strategy.toLowerCase() === 'csp';
 
@@ -48,8 +53,10 @@ export function CloseTradeModal({ trade, onClose, onComplete }: CloseTradeModalP
   };
 
   const realizedPL = calculateRealizedPL();
-  const effectiveExitPrice = (closeMethod === 'expired' || closeMethod === 'assigned') ? 0 : exitPrice;
-  const canSubmit = closeMethod === 'expired' ||
+  const effectiveExitPrice =
+    closeMethod === 'expired' || closeMethod === 'assigned' ? 0 : exitPrice;
+  const canSubmit =
+    closeMethod === 'expired' ||
     (closeMethod === 'assigned' && assignmentPrice > 0) ||
     (closeMethod === 'bought_to_close' && exitPrice > 0);
 
@@ -155,14 +162,19 @@ export function CloseTradeModal({ trade, onClose, onComplete }: CloseTradeModalP
               </div>
               {positionType !== (autoIsCredit ? 'credit' : 'debit') && (
                 <p className="text-xs text-amber-400 mt-1">
-                  Auto-detected as {autoIsCredit ? 'credit' : 'debit'} — overridden. Fix the sheet type to avoid this next time.
+                  Auto-detected as {autoIsCredit ? 'credit' : 'debit'} — overridden. Fix the sheet
+                  type to avoid this next time.
                 </p>
               )}
             </div>
 
             <div className="mb-4">
-              <label className="block text-sm font-medium text-gray-300 mb-2">How did you close?</label>
-              <div className={`grid gap-2 ${isCredit ? (isPut ? 'grid-cols-3' : 'grid-cols-2') : 'grid-cols-1'}`}>
+              <label className="block text-sm font-medium text-gray-300 mb-2">
+                How did you close?
+              </label>
+              <div
+                className={`grid gap-2 ${isCredit ? (isPut ? 'grid-cols-3' : 'grid-cols-2') : 'grid-cols-1'}`}
+              >
                 {isCredit && (
                   <button
                     type="button"
@@ -205,14 +217,21 @@ export function CloseTradeModal({ trade, onClose, onComplete }: CloseTradeModalP
 
             {closeMethod === 'expired' && (
               <div className="mb-4 p-3 bg-green-900/30 border border-green-700 rounded text-sm text-green-300">
-                Option expired worthless — premium ${(trade.entryPrice * trade.quantity * multiplier).toFixed(2)}
-                {fee > 0 ? ` − $${fee.toFixed(2)} fee = $${(trade.entryPrice * trade.quantity * multiplier - fee).toFixed(2)} profit` : ' kept as profit'}.
+                Option expired worthless — premium $
+                {(trade.entryPrice * trade.quantity * multiplier).toFixed(2)}
+                {fee > 0
+                  ? ` − $${fee.toFixed(2)} fee = $${(trade.entryPrice * trade.quantity * multiplier - fee).toFixed(2)} profit`
+                  : ' kept as profit'}
+                .
               </div>
             )}
 
             {closeMethod === 'assigned' && (
               <div className="mb-4 p-3 bg-orange-900/30 border border-orange-700 rounded text-sm text-orange-300 space-y-3">
-                <p>Put was assigned — you keep the premium as profit and acquire {trade.quantity * 100} shares.</p>
+                <p>
+                  Put was assigned — you keep the premium as profit and acquire{' '}
+                  {trade.quantity * 100} shares.
+                </p>
                 <div>
                   <label className="block text-xs font-medium text-orange-200 mb-1">
                     Assignment price (strike) *
@@ -229,8 +248,9 @@ export function CloseTradeModal({ trade, onClose, onComplete }: CloseTradeModalP
                 </div>
                 {assignmentPrice > 0 && (
                   <p className="text-xs text-orange-200">
-                    Will create a stock buy trade: {trade.quantity * 100} shares of {trade.ticker} at ${assignmentPrice}/shr
-                    (cost basis ${(assignmentPrice * trade.quantity * 100).toLocaleString()})
+                    Will create a stock buy trade: {trade.quantity * 100} shares of {trade.ticker}{' '}
+                    at ${assignmentPrice}/shr (cost basis $
+                    {(assignmentPrice * trade.quantity * 100).toLocaleString()})
                   </p>
                 )}
               </div>
@@ -254,10 +274,15 @@ export function CloseTradeModal({ trade, onClose, onComplete }: CloseTradeModalP
 
             <div className="mb-6 p-4 bg-gray-800 border border-gray-700 rounded">
               <div className="text-sm text-gray-400 mb-2">Realized P/L</div>
-              <div className={`text-2xl font-bold ${realizedPL >= 0 ? 'text-green-400' : 'text-red-400'}`}>
+              <div
+                className={`text-2xl font-bold ${realizedPL >= 0 ? 'text-green-400' : 'text-red-400'}`}
+              >
                 {realizedPL >= 0 ? '+' : ''}${realizedPL.toFixed(2)}
               </div>
-              <div className="text-xs text-gray-500 mt-1">Verify with your broker.{fee === 0 ? ' No fees on record.' : ` Includes $${fee.toFixed(2)} fee.`}</div>
+              <div className="text-xs text-gray-500 mt-1">
+                Verify with your broker.
+                {fee === 0 ? ' No fees on record.' : ` Includes $${fee.toFixed(2)} fee.`}
+              </div>
             </div>
 
             <div className="flex space-x-3">

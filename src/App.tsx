@@ -33,7 +33,9 @@ function Navigation() {
                 <Link
                   to="/"
                   className={`px-4 py-2 rounded-lg transition-colors ${
-                    isActive('/') ? 'bg-emerald-500/20 text-emerald-400 font-semibold' : 'text-gray-400 hover:text-white hover:bg-gray-800'
+                    isActive('/')
+                      ? 'bg-emerald-500/20 text-emerald-400 font-semibold'
+                      : 'text-gray-400 hover:text-white hover:bg-gray-800'
                   }`}
                 >
                   Dashboard
@@ -41,7 +43,9 @@ function Navigation() {
                 <Link
                   to="/trades"
                   className={`px-4 py-2 rounded-lg transition-colors ${
-                    isActive('/trades') ? 'bg-emerald-500/20 text-emerald-400 font-semibold' : 'text-gray-400 hover:text-white hover:bg-gray-800'
+                    isActive('/trades')
+                      ? 'bg-emerald-500/20 text-emerald-400 font-semibold'
+                      : 'text-gray-400 hover:text-white hover:bg-gray-800'
                   }`}
                 >
                   My Trades
@@ -49,7 +53,9 @@ function Navigation() {
                 <Link
                   to="/new"
                   className={`px-4 py-2 rounded-lg transition-colors ${
-                    isActive('/new') ? 'bg-emerald-500/20 text-emerald-400 font-semibold' : 'text-gray-400 hover:text-white hover:bg-gray-800'
+                    isActive('/new')
+                      ? 'bg-emerald-500/20 text-emerald-400 font-semibold'
+                      : 'text-gray-400 hover:text-white hover:bg-gray-800'
                   }`}
                 >
                   New Trade
@@ -57,7 +63,9 @@ function Navigation() {
                 <Link
                   to="/paste"
                   className={`px-4 py-2 rounded-lg transition-colors ${
-                    isActive('/paste') ? 'bg-emerald-500/20 text-emerald-400 font-semibold' : 'text-gray-400 hover:text-white hover:bg-gray-800'
+                    isActive('/paste')
+                      ? 'bg-emerald-500/20 text-emerald-400 font-semibold'
+                      : 'text-gray-400 hover:text-white hover:bg-gray-800'
                   }`}
                 >
                   Paste Trade
@@ -65,7 +73,9 @@ function Navigation() {
                 <Link
                   to="/strategies"
                   className={`px-4 py-2 rounded-lg transition-colors ${
-                    isActive('/strategies') ? 'bg-emerald-500/20 text-emerald-400 font-semibold' : 'text-gray-400 hover:text-white hover:bg-gray-800'
+                    isActive('/strategies')
+                      ? 'bg-emerald-500/20 text-emerald-400 font-semibold'
+                      : 'text-gray-400 hover:text-white hover:bg-gray-800'
                   }`}
                 >
                   Strategies

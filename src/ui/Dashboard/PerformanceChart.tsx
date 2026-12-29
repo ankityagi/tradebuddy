@@ -21,7 +21,15 @@ interface TooltipPayload {
   payload: MonthlyData;
 }
 
-function CustomTooltip({ active, payload, label }: { active?: boolean; payload?: TooltipPayload[]; label?: string }) {
+function CustomTooltip({
+  active,
+  payload,
+  label,
+}: {
+  active?: boolean;
+  payload?: TooltipPayload[];
+  label?: string;
+}) {
   if (!active || !payload?.length) return null;
   const d = payload[0].payload;
 
@@ -32,17 +40,40 @@ function CustomTooltip({ active, payload, label }: { active?: boolean; payload?:
   if (d.losses !== 0) rows.push({ label: 'Losses', value: d.losses, color: '#EF4444' });
 
   return (
-    <div style={{ backgroundColor: '#1F2937', border: '1px solid #374151', borderRadius: '8px', padding: '10px 14px' }}>
+    <div
+      style={{
+        backgroundColor: '#1F2937',
+        border: '1px solid #374151',
+        borderRadius: '8px',
+        padding: '10px 14px',
+      }}
+    >
       <p style={{ color: '#F9FAFB', fontWeight: 600, marginBottom: 6 }}>{label}</p>
-      {rows.map(r => (
-        <div key={r.label} style={{ display: 'flex', justifyContent: 'space-between', gap: 24, marginBottom: 2 }}>
+      {rows.map((r) => (
+        <div
+          key={r.label}
+          style={{ display: 'flex', justifyContent: 'space-between', gap: 24, marginBottom: 2 }}
+        >
           <span style={{ color: r.color, fontSize: 12 }}>{r.label}</span>
           <span style={{ color: '#F9FAFB', fontSize: 12 }}>{formatCurrency(r.value)}</span>
         </div>
       ))}
-      <div style={{ borderTop: '1px solid #374151', marginTop: 6, paddingTop: 6, display: 'flex', justifyContent: 'space-between', gap: 24 }}>
+      <div
+        style={{
+          borderTop: '1px solid #374151',
+          marginTop: 6,
+          paddingTop: 6,
+          display: 'flex',
+          justifyContent: 'space-between',
+          gap: 24,
+        }}
+      >
         <span style={{ color: '#9CA3AF', fontSize: 12 }}>Net P&L</span>
-        <span style={{ color: d.total >= 0 ? '#10B981' : '#EF4444', fontWeight: 600, fontSize: 12 }}>{formatCurrency(d.total)}</span>
+        <span
+          style={{ color: d.total >= 0 ? '#10B981' : '#EF4444', fontWeight: 600, fontSize: 12 }}
+        >
+          {formatCurrency(d.total)}
+        </span>
       </div>
     </div>
   );
@@ -67,7 +98,11 @@ export function PerformanceChart({ data }: PerformanceChartProps) {
         <ResponsiveContainer width="100%" height="100%">
           <BarChart data={data} margin={{ top: 20, right: 30, left: 20, bottom: 5 }}>
             <CartesianGrid strokeDasharray="3 3" stroke="#374151" />
-            <XAxis dataKey="displayMonth" tick={{ fontSize: 12, fill: '#9CA3AF' }} stroke="#4B5563" />
+            <XAxis
+              dataKey="displayMonth"
+              tick={{ fontSize: 12, fill: '#9CA3AF' }}
+              stroke="#4B5563"
+            />
             <YAxis
               tickFormatter={(value) => `$${value.toLocaleString()}`}
               tick={{ fontSize: 12, fill: '#9CA3AF' }}
@@ -77,10 +112,7 @@ export function PerformanceChart({ data }: PerformanceChartProps) {
             <ReferenceLine y={0} stroke="#6B7280" />
             <Bar dataKey="total" name="Net P&L" radius={[3, 3, 0, 0]}>
               {data.map((entry) => (
-                <Cell
-                  key={entry.month}
-                  fill={entry.total >= 0 ? '#10B981' : '#EF4444'}
-                />
+                <Cell key={entry.month} fill={entry.total >= 0 ? '#10B981' : '#EF4444'} />
               ))}
             </Bar>
           </BarChart>

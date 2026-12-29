@@ -1,12 +1,5 @@
 import React, { useState } from 'react';
-import {
-  PieChart,
-  Pie,
-  Cell,
-  ResponsiveContainer,
-  Tooltip,
-  Legend,
-} from 'recharts';
+import { PieChart, Pie, Cell, ResponsiveContainer, Tooltip, Legend } from 'recharts';
 import type { AllocationData } from './utils';
 import { formatCurrency } from './utils';
 
@@ -31,9 +24,7 @@ export function AllocationChart({ byTicker, byStrategy }: AllocationChartProps) 
           <button
             onClick={() => setViewMode('ticker')}
             className={`px-3 py-1 text-sm rounded-md transition-colors ${
-              viewMode === 'ticker'
-                ? 'bg-gray-700 text-white'
-                : 'text-gray-400 hover:text-white'
+              viewMode === 'ticker' ? 'bg-gray-700 text-white' : 'text-gray-400 hover:text-white'
             }`}
           >
             By Ticker
@@ -41,9 +32,7 @@ export function AllocationChart({ byTicker, byStrategy }: AllocationChartProps) 
           <button
             onClick={() => setViewMode('strategy')}
             className={`px-3 py-1 text-sm rounded-md transition-colors ${
-              viewMode === 'strategy'
-                ? 'bg-gray-700 text-white'
-                : 'text-gray-400 hover:text-white'
+              viewMode === 'strategy' ? 'bg-gray-700 text-white' : 'text-gray-400 hover:text-white'
             }`}
           >
             By Strategy
@@ -75,7 +64,11 @@ export function AllocationChart({ byTicker, byStrategy }: AllocationChartProps) 
               </Pie>
               <Tooltip
                 formatter={(value: number) => formatCurrency(value)}
-                contentStyle={{ backgroundColor: '#1F2937', border: '1px solid #374151', borderRadius: '8px' }}
+                contentStyle={{
+                  backgroundColor: '#1F2937',
+                  border: '1px solid #374151',
+                  borderRadius: '8px',
+                }}
                 labelStyle={{ color: '#F9FAFB' }}
               />
               <Legend wrapperStyle={{ color: '#9CA3AF' }} />

@@ -22,25 +22,26 @@ export function Terms() {
           <section className="bg-gray-800 rounded-xl border border-gray-700 p-6">
             <h2 className="text-xl font-semibold text-white mb-3">Acceptance of Terms</h2>
             <p className="text-gray-400">
-              By using TradeBuddy, you agree to these Terms of Service. If you do not agree,
-              please do not use the application.
+              By using TradeBuddy, you agree to these Terms of Service. If you do not agree, please
+              do not use the application.
             </p>
           </section>
 
           <section className="bg-gray-800 rounded-xl border border-gray-700 p-6">
             <h2 className="text-xl font-semibold text-white mb-3">Description of Service</h2>
             <p className="text-gray-400">
-              TradeBuddy is a personal trade tracking tool that helps you log and analyze your trades.
-              The application integrates with Google Sheets to store your trade data in your own spreadsheet.
+              TradeBuddy is a personal trade tracking tool that helps you log and analyze your
+              trades. The application integrates with Google Sheets to store your trade data in your
+              own spreadsheet.
             </p>
           </section>
 
           <section className="bg-yellow-500/10 rounded-xl border border-yellow-500/20 p-6">
             <h2 className="text-xl font-semibold text-yellow-400 mb-3">Not Financial Advice</h2>
             <p className="text-yellow-200/80">
-              TradeBuddy is a tracking tool only. Nothing in this application constitutes financial advice,
-              investment recommendations, or trading signals. Always do your own research and consult with
-              qualified financial professionals before making investment decisions.
+              TradeBuddy is a tracking tool only. Nothing in this application constitutes financial
+              advice, investment recommendations, or trading signals. Always do your own research
+              and consult with qualified financial professionals before making investment decisions.
             </p>
           </section>
 
@@ -58,15 +59,17 @@ export function Terms() {
           <section className="bg-gray-800 rounded-xl border border-gray-700 p-6">
             <h2 className="text-xl font-semibold text-white mb-3">Data Ownership</h2>
             <p className="text-gray-400">
-              You retain full ownership of your trade data. Your data is stored in your own Google Sheet,
-              which you control. We do not claim any ownership or rights to your trading data.
+              You retain full ownership of your trade data. Your data is stored in your own Google
+              Sheet, which you control. We do not claim any ownership or rights to your trading
+              data.
             </p>
           </section>
 
           <section className="bg-gray-800 rounded-xl border border-gray-700 p-6">
             <h2 className="text-xl font-semibold text-white mb-3">Disclaimer of Warranties</h2>
             <p className="text-gray-400 mb-3">
-              TradeBuddy is provided "as is" without warranties of any kind. We do not guarantee that:
+              TradeBuddy is provided "as is" without warranties of any kind. We do not guarantee
+              that:
             </p>
             <ul className="list-disc list-inside text-gray-400 space-y-2">
               <li>The service will be uninterrupted or error-free</li>
@@ -78,9 +81,9 @@ export function Terms() {
           <section className="bg-gray-800 rounded-xl border border-gray-700 p-6">
             <h2 className="text-xl font-semibold text-white mb-3">Limitation of Liability</h2>
             <p className="text-gray-400">
-              To the maximum extent permitted by law, TradeBuddy and its developers shall not be liable
-              for any indirect, incidental, special, consequential, or punitive damages, including but
-              not limited to loss of profits, data, or trading losses.
+              To the maximum extent permitted by law, TradeBuddy and its developers shall not be
+              liable for any indirect, incidental, special, consequential, or punitive damages,
+              including but not limited to loss of profits, data, or trading losses.
             </p>
           </section>
 
@@ -96,9 +99,15 @@ export function Terms() {
             <h2 className="text-xl font-semibold text-white mb-3">Open Source</h2>
             <p className="text-gray-400">
               TradeBuddy is open source software. The source code is available on{' '}
-              <a href="https://github.com/ankityagi/tradebuddy" className="text-emerald-400 hover:text-emerald-300" target="_blank" rel="noopener noreferrer">
+              <a
+                href="https://github.com/ankityagi/tradebuddy"
+                className="text-emerald-400 hover:text-emerald-300"
+                target="_blank"
+                rel="noopener noreferrer"
+              >
                 GitHub
-              </a>.
+              </a>
+              .
             </p>
           </section>
 
@@ -106,15 +115,23 @@ export function Terms() {
             <h2 className="text-xl font-semibold text-white mb-3">Contact</h2>
             <p className="text-gray-400">
               For questions about these terms, please open an issue on our{' '}
-              <a href="https://github.com/ankityagi/tradebuddy" className="text-emerald-400 hover:text-emerald-300" target="_blank" rel="noopener noreferrer">
+              <a
+                href="https://github.com/ankityagi/tradebuddy"
+                className="text-emerald-400 hover:text-emerald-300"
+                target="_blank"
+                rel="noopener noreferrer"
+              >
                 GitHub repository
-              </a>.
+              </a>
+              .
             </p>
           </section>
         </div>
 
         <div className="mt-8 pt-6 border-t border-gray-800">
-          <Link to="/" className="text-emerald-400 hover:text-emerald-300">&larr; Back to TradeBuddy</Link>
+          <Link to="/" className="text-emerald-400 hover:text-emerald-300">
+            &larr; Back to TradeBuddy
+          </Link>
         </div>
       </main>
     </div>

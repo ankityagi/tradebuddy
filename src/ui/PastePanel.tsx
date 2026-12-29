@@ -1,7 +1,14 @@
 import { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { parseTradeText, ParsedTrade } from '../domain/parser';
-import { createTrade, getActiveCampaigns, createCampaign, updateCampaign, getCampaignById, getAllTrades } from '../data/repo';
+import {
+  createTrade,
+  getActiveCampaigns,
+  createCampaign,
+  updateCampaign,
+  getCampaignById,
+  getAllTrades,
+} from '../data/repo';
 import type { CreateTradeInput, Strategy, LegSide, Campaign, Trade } from '../domain/types';
 import { inferTradeRole } from '../domain/campaigns';
 import { CampaignLinkBanner } from './CampaignLinkBanner';
@@ -17,7 +24,10 @@ function inferSide(parsed: ParsedTrade): 'buy' | 'sell' {
 }
 
 // Convert ParsedTrade to CreateTradeInput
-function parsedToTradeInput(parsed: ParsedTrade, effectiveSide: 'buy' | 'sell'): CreateTradeInput | null {
+function parsedToTradeInput(
+  parsed: ParsedTrade,
+  effectiveSide: 'buy' | 'sell'
+): CreateTradeInput | null {
   if (!parsed.ticker || !parsed.type || parsed.strike === null) {
     return null;
   }
@@ -73,16 +83,21 @@ export function PastePanel() {
   // Per-parsed-trade side overrides (keyed by index)
   const [sideOverrides, setSideOverrides] = useState<Record<number, 'buy' | 'sell'>>({});
 
-  const lastTradeDate = campaignTrades.length > 0
-    ? campaignTrades.reduce((latest, t) =>
-        new Date(t.createdAt) > new Date(latest) ? t.createdAt : latest,
-        campaignTrades[0].createdAt
-      )
-    : null;
+  const lastTradeDate =
+    campaignTrades.length > 0
+      ? campaignTrades.reduce(
+          (latest, t) => (new Date(t.createdAt) > new Date(latest) ? t.createdAt : latest),
+          campaignTrades[0].createdAt
+        )
+      : null;
 
   useEffect(() => {
-    getActiveCampaigns().then(setActiveCampaigns).catch(() => {});
-    getAllTrades().then(setCampaignTrades).catch(() => {});
+    getActiveCampaigns()
+      .then(setActiveCampaigns)
+      .catch(() => {});
+    getAllTrades()
+      .then(setCampaignTrades)
+      .catch(() => {});
   }, []);
 
   function getInferredRole(trade: ParsedTrade, index: number): Trade['tradeRole'] {
@@ -98,9 +113,9 @@ export function PastePanel() {
 
   function getActiveCampaignForTrade(trade: ParsedTrade): Campaign | null {
     if (!trade.ticker) return null;
-    return activeCampaigns.find(c =>
-      c.ticker.toUpperCase() === trade.ticker!.toUpperCase()
-    ) ?? null;
+    return (
+      activeCampaigns.find((c) => c.ticker.toUpperCase() === trade.ticker!.toUpperCase()) ?? null
+    );
   }
 
   const onParse = () => {
@@ -185,8 +200,11 @@ export function PastePanel() {
             campaign.tradeIds = [...campaign.tradeIds, savedTrade.id];
           }
           // Advance wheel phase when a CC is added
-          if (campaign.type === 'wheel' && tradeRole === 'cc' &&
-              (campaign.phase === 'assigned' || campaign.phase === 'selling_puts')) {
+          if (
+            campaign.type === 'wheel' &&
+            tradeRole === 'cc' &&
+            (campaign.phase === 'assigned' || campaign.phase === 'selling_puts')
+          ) {
             campaign.phase = 'selling_calls';
           }
           await updateCampaign(campaign);
@@ -216,9 +234,16 @@ export function PastePanel() {
 
       {lastTradeDate && (
         <div className="flex items-center gap-2 px-3 py-2 bg-blue-500/10 border border-blue-500/30 rounded-lg mb-6">
-          <span className="text-blue-600 text-xs font-medium uppercase tracking-wide">Last trade entered:</span>
+          <span className="text-blue-600 text-xs font-medium uppercase tracking-wide">
+            Last trade entered:
+          </span>
           <span className="text-blue-700 font-semibold text-sm">
-            {new Date(lastTradeDate).toLocaleDateString('en-US', { weekday: 'short', year: 'numeric', month: 'short', day: 'numeric' })}
+            {new Date(lastTradeDate).toLocaleDateString('en-US', {
+              weekday: 'short',
+              year: 'numeric',
+              month: 'short',
+              day: 'numeric',
+            })}
           </span>
           <span className="text-blue-400 text-xs ml-2">— paste trades after this date</span>
         </div>
@@ -295,170 +320,184 @@ $0.65"
             const activeCampaign = getActiveCampaignForTrade(trade);
             const decision = decisions[index];
             return (
-            <div key={index} className="bg-gray-50 rounded-lg p-4 mb-4 last:mb-0">
-              <div className="flex justify-between items-start mb-3">
-                <h4 className="font-semibold text-gray-700">
-                  {trade.ticker || 'Unknown'} - {trade.type?.toUpperCase() || 'Option'}
-                </h4>
-                <button
-                  onClick={() => onSaveTrade(trade, index)}
-                  disabled={saving || !trade.ticker || !trade.type || trade.strike === null}
-                  className="bg-green-600 text-white px-4 py-1.5 rounded-lg text-sm font-semibold hover:bg-green-700 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
-                >
-                  {saving ? 'Saving...' : 'Add Trade'}
-                </button>
-              </div>
+              <div key={index} className="bg-gray-50 rounded-lg p-4 mb-4 last:mb-0">
+                <div className="flex justify-between items-start mb-3">
+                  <h4 className="font-semibold text-gray-700">
+                    {trade.ticker || 'Unknown'} - {trade.type?.toUpperCase() || 'Option'}
+                  </h4>
+                  <button
+                    onClick={() => onSaveTrade(trade, index)}
+                    disabled={saving || !trade.ticker || !trade.type || trade.strike === null}
+                    className="bg-green-600 text-white px-4 py-1.5 rounded-lg text-sm font-semibold hover:bg-green-700 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
+                  >
+                    {saving ? 'Saving...' : 'Add Trade'}
+                  </button>
+                </div>
 
-              {/* Buy / Sell toggle */}
-              <div className="flex items-center gap-2 mb-3">
-                <span className="text-xs text-gray-500 font-medium uppercase tracking-wide">Action:</span>
-                <button
-                  type="button"
-                  onClick={() => setSideOverrides(prev => ({ ...prev, [index]: 'sell' }))}
-                  className={`px-3 py-1 rounded-lg text-sm font-semibold border transition-colors ${
-                    effectiveSide === 'sell'
-                      ? 'bg-green-600 border-green-500 text-white'
-                      : 'bg-white border-gray-300 text-gray-500 hover:border-gray-400'
-                  }`}
-                >
-                  Sold (credit)
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setSideOverrides(prev => ({ ...prev, [index]: 'buy' }))}
-                  className={`px-3 py-1 rounded-lg text-sm font-semibold border transition-colors ${
-                    effectiveSide === 'buy'
-                      ? 'bg-blue-600 border-blue-500 text-white'
-                      : 'bg-white border-gray-300 text-gray-500 hover:border-gray-400'
-                  }`}
-                >
-                  Bought (debit)
-                </button>
-                {sideOverrides[index] == null && (
-                  <span className="text-xs text-gray-400 italic">auto-detected</span>
-                )}
-              </div>
-              <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
-                {trade.ticker && (
-                  <div>
-                    <span className="text-xs text-gray-500 uppercase">Ticker</span>
-                    <p className="font-semibold text-gray-800">{trade.ticker}</p>
-                  </div>
-                )}
-                {trade.type && (
-                  <div>
-                    <span className="text-xs text-gray-500 uppercase">Type</span>
-                    <p className="font-semibold text-gray-800 capitalize">{trade.type}</p>
-                  </div>
-                )}
-                {trade.action && (
-                  <div>
-                    <span className="text-xs text-gray-500 uppercase">Action</span>
-                    <p className="font-semibold text-gray-800 capitalize">{trade.action}</p>
-                  </div>
-                )}
-                {trade.strike !== null && (
-                  <div>
-                    <span className="text-xs text-gray-500 uppercase">Strike</span>
-                    <p className="font-semibold text-gray-800">${trade.strike}</p>
-                  </div>
-                )}
-                {trade.expiry && (
-                  <div>
-                    <span className="text-xs text-gray-500 uppercase">Expiry</span>
-                    <p className="font-semibold text-gray-800">{trade.expiry}</p>
-                  </div>
-                )}
-                {trade.contracts !== null && (
-                  <div>
-                    <span className="text-xs text-gray-500 uppercase">Contracts</span>
-                    <p className="font-semibold text-gray-800">{trade.contracts}</p>
-                  </div>
-                )}
-                {trade.price !== null && (
-                  <div>
-                    <span className="text-xs text-gray-500 uppercase">Price</span>
-                    <p className="font-semibold text-gray-800">${trade.price.toFixed(2)}</p>
-                  </div>
-                )}
-                {trade.amount !== null && (
-                  <div>
-                    <span className="text-xs text-gray-500 uppercase">Amount</span>
-                    <p
-                      className={`font-semibold ${trade.amountSign === '+' ? 'text-green-600' : 'text-red-600'}`}
+                {/* Buy / Sell toggle */}
+                <div className="flex items-center gap-2 mb-3">
+                  <span className="text-xs text-gray-500 font-medium uppercase tracking-wide">
+                    Action:
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => setSideOverrides((prev) => ({ ...prev, [index]: 'sell' }))}
+                    className={`px-3 py-1 rounded-lg text-sm font-semibold border transition-colors ${
+                      effectiveSide === 'sell'
+                        ? 'bg-green-600 border-green-500 text-white'
+                        : 'bg-white border-gray-300 text-gray-500 hover:border-gray-400'
+                    }`}
+                  >
+                    Sold (credit)
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setSideOverrides((prev) => ({ ...prev, [index]: 'buy' }))}
+                    className={`px-3 py-1 rounded-lg text-sm font-semibold border transition-colors ${
+                      effectiveSide === 'buy'
+                        ? 'bg-blue-600 border-blue-500 text-white'
+                        : 'bg-white border-gray-300 text-gray-500 hover:border-gray-400'
+                    }`}
+                  >
+                    Bought (debit)
+                  </button>
+                  {sideOverrides[index] == null && (
+                    <span className="text-xs text-gray-400 italic">auto-detected</span>
+                  )}
+                </div>
+                <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
+                  {trade.ticker && (
+                    <div>
+                      <span className="text-xs text-gray-500 uppercase">Ticker</span>
+                      <p className="font-semibold text-gray-800">{trade.ticker}</p>
+                    </div>
+                  )}
+                  {trade.type && (
+                    <div>
+                      <span className="text-xs text-gray-500 uppercase">Type</span>
+                      <p className="font-semibold text-gray-800 capitalize">{trade.type}</p>
+                    </div>
+                  )}
+                  {trade.action && (
+                    <div>
+                      <span className="text-xs text-gray-500 uppercase">Action</span>
+                      <p className="font-semibold text-gray-800 capitalize">{trade.action}</p>
+                    </div>
+                  )}
+                  {trade.strike !== null && (
+                    <div>
+                      <span className="text-xs text-gray-500 uppercase">Strike</span>
+                      <p className="font-semibold text-gray-800">${trade.strike}</p>
+                    </div>
+                  )}
+                  {trade.expiry && (
+                    <div>
+                      <span className="text-xs text-gray-500 uppercase">Expiry</span>
+                      <p className="font-semibold text-gray-800">{trade.expiry}</p>
+                    </div>
+                  )}
+                  {trade.contracts !== null && (
+                    <div>
+                      <span className="text-xs text-gray-500 uppercase">Contracts</span>
+                      <p className="font-semibold text-gray-800">{trade.contracts}</p>
+                    </div>
+                  )}
+                  {trade.price !== null && (
+                    <div>
+                      <span className="text-xs text-gray-500 uppercase">Price</span>
+                      <p className="font-semibold text-gray-800">${trade.price.toFixed(2)}</p>
+                    </div>
+                  )}
+                  {trade.amount !== null && (
+                    <div>
+                      <span className="text-xs text-gray-500 uppercase">Amount</span>
+                      <p
+                        className={`font-semibold ${trade.amountSign === '+' ? 'text-green-600' : 'text-red-600'}`}
+                      >
+                        {trade.amountSign}${trade.amount.toFixed(2)}
+                      </p>
+                    </div>
+                  )}
+                  {trade.commission !== null && trade.commission !== undefined && (
+                    <div>
+                      <span className="text-xs text-gray-500 uppercase">Commission</span>
+                      <p className="font-semibold text-gray-800">${trade.commission.toFixed(2)}</p>
+                    </div>
+                  )}
+                  {trade.fees !== null && trade.fees !== undefined && (
+                    <div>
+                      <span className="text-xs text-gray-500 uppercase">Fees</span>
+                      <p className="font-semibold text-gray-800">${trade.fees.toFixed(2)}</p>
+                    </div>
+                  )}
+                  {(trade.commission || trade.fees) && (
+                    <div>
+                      <span className="text-xs text-gray-500 uppercase">Total Fees</span>
+                      <p className="font-semibold text-orange-600">
+                        ${((trade.commission || 0) + (trade.fees || 0)).toFixed(2)}
+                      </p>
+                    </div>
+                  )}
+                  {trade.date && (
+                    <div>
+                      <span className="text-xs text-gray-500 uppercase">Trade Date</span>
+                      <p className="font-semibold text-gray-800">{trade.date}</p>
+                    </div>
+                  )}
+                  {trade.margin && (
+                    <div>
+                      <span className="text-xs text-gray-500 uppercase">Account Type</span>
+                      <p className="font-semibold text-gray-800">Margin</p>
+                    </div>
+                  )}
+                </div>
+
+                {/* Campaign section */}
+                {decision == null ? (
+                  <CampaignLinkBanner
+                    ticker={trade.ticker || ''}
+                    inferredRole={inferredRole}
+                    activeCampaign={activeCampaign}
+                    campaignTrades={campaignTrades}
+                    onDecide={(d) => setDecisions((prev) => ({ ...prev, [index]: d }))}
+                  />
+                ) : decision.action === 'skip' ? (
+                  <div className="mt-3 flex items-center gap-2 text-xs text-gray-500">
+                    <span className="text-gray-400">No campaign linked.</span>
+                    <button
+                      onClick={() =>
+                        setDecisions((prev) => {
+                          const n = { ...prev };
+                          delete n[index];
+                          return n;
+                        })
+                      }
+                      className="text-blue-500 hover:text-blue-400 underline"
                     >
-                      {trade.amountSign}${trade.amount.toFixed(2)}
-                    </p>
+                      Link to campaign
+                    </button>
                   </div>
-                )}
-                {trade.commission !== null && trade.commission !== undefined && (
-                  <div>
-                    <span className="text-xs text-gray-500 uppercase">Commission</span>
-                    <p className="font-semibold text-gray-800">${trade.commission.toFixed(2)}</p>
-                  </div>
-                )}
-                {trade.fees !== null && trade.fees !== undefined && (
-                  <div>
-                    <span className="text-xs text-gray-500 uppercase">Fees</span>
-                    <p className="font-semibold text-gray-800">${trade.fees.toFixed(2)}</p>
-                  </div>
-                )}
-                {(trade.commission || trade.fees) && (
-                  <div>
-                    <span className="text-xs text-gray-500 uppercase">Total Fees</span>
-                    <p className="font-semibold text-orange-600">
-                      ${((trade.commission || 0) + (trade.fees || 0)).toFixed(2)}
-                    </p>
-                  </div>
-                )}
-                {trade.date && (
-                  <div>
-                    <span className="text-xs text-gray-500 uppercase">Trade Date</span>
-                    <p className="font-semibold text-gray-800">{trade.date}</p>
-                  </div>
-                )}
-                {trade.margin && (
-                  <div>
-                    <span className="text-xs text-gray-500 uppercase">Account Type</span>
-                    <p className="font-semibold text-gray-800">Margin</p>
+                ) : (
+                  <div className="mt-3 flex items-center gap-2 text-xs text-gray-500">
+                    <span className="w-2 h-2 rounded-full bg-emerald-500 inline-block" />
+                    {decision.action === 'new'
+                      ? `Will start a new ${decision.type === 'wheel' ? 'Wheel' : 'PMCC'} campaign`
+                      : `Will link to existing campaign`}
+                    <button
+                      onClick={() =>
+                        setDecisions((prev) => {
+                          const n = { ...prev };
+                          delete n[index];
+                          return n;
+                        })
+                      }
+                      className="text-gray-400 hover:text-gray-600 underline ml-1"
+                    >
+                      change
+                    </button>
                   </div>
                 )}
               </div>
-
-              {/* Campaign section */}
-              {decision == null ? (
-                <CampaignLinkBanner
-                  ticker={trade.ticker || ''}
-                  inferredRole={inferredRole}
-                  activeCampaign={activeCampaign}
-                  campaignTrades={campaignTrades}
-                  onDecide={(d) => setDecisions(prev => ({ ...prev, [index]: d }))}
-                />
-              ) : decision.action === 'skip' ? (
-                <div className="mt-3 flex items-center gap-2 text-xs text-gray-500">
-                  <span className="text-gray-400">No campaign linked.</span>
-                  <button
-                    onClick={() => setDecisions(prev => { const n = { ...prev }; delete n[index]; return n; })}
-                    className="text-blue-500 hover:text-blue-400 underline"
-                  >
-                    Link to campaign
-                  </button>
-                </div>
-              ) : (
-                <div className="mt-3 flex items-center gap-2 text-xs text-gray-500">
-                  <span className="w-2 h-2 rounded-full bg-emerald-500 inline-block" />
-                  {decision.action === 'new'
-                    ? `Will start a new ${decision.type === 'wheel' ? 'Wheel' : 'PMCC'} campaign`
-                    : `Will link to existing campaign`}
-                  <button
-                    onClick={() => setDecisions(prev => { const n = { ...prev }; delete n[index]; return n; })}
-                    className="text-gray-400 hover:text-gray-600 underline ml-1"
-                  >
-                    change
-                  </button>
-                </div>
-              )}
-            </div>
             );
           })}
 

@@ -1,10 +1,27 @@
 import React, { useState, useEffect } from 'react';
 import { useNavigate, useParams, Link } from 'react-router-dom';
 import { z } from 'zod';
-import type { Leg, Strategy, LegType, LegSide, Campaign, TradeRole, CampaignType } from '../domain/types';
+import type {
+  Leg,
+  Strategy,
+  LegType,
+  LegSide,
+  Campaign,
+  TradeRole,
+  CampaignType,
+} from '../domain/types';
 import { computeMetrics } from '../domain/risk';
 import { generateAssessment, getRiskLevelColor } from '../domain/assessment';
-import { createTrade, getTrade, updateTrade, getCampaignById, getActiveCampaigns, linkTradeToCampaign, unlinkTradeFromCampaign, createCampaign } from '../data/repo';
+import {
+  createTrade,
+  getTrade,
+  updateTrade,
+  getCampaignById,
+  getActiveCampaigns,
+  linkTradeToCampaign,
+  unlinkTradeFromCampaign,
+  createCampaign,
+} from '../data/repo';
 import { phaseLabel } from '../domain/campaigns';
 
 // Zod validation schema
@@ -115,7 +132,9 @@ export function TradeForm() {
   // Load active campaigns for the link UI (edit mode only)
   useEffect(() => {
     if (isEditing) {
-      getActiveCampaigns().then(setAvailableCampaigns).catch(() => {});
+      getActiveCampaigns()
+        .then(setAvailableCampaigns)
+        .catch(() => {});
     }
   }, [isEditing]);
 
@@ -245,7 +264,9 @@ export function TradeForm() {
 
   return (
     <div className="max-w-4xl mx-auto">
-      <h2 className="text-3xl font-bold text-white mb-6">{isEditing ? 'Edit Trade' : 'New Trade'}</h2>
+      <h2 className="text-3xl font-bold text-white mb-6">
+        {isEditing ? 'Edit Trade' : 'New Trade'}
+      </h2>
 
       {/* Campaign banner — shown when editing a campaign-linked trade */}
       {campaign && (
@@ -256,14 +277,21 @@ export function TradeForm() {
             </span>
             <span className="text-sm font-semibold text-white">{campaign.ticker} Campaign</span>
             <span className="text-xs text-gray-400">·</span>
-            <span className="text-sm text-gray-300">Phase: <span className="text-emerald-400 font-medium">{phaseLabel(campaign.phase)}</span></span>
+            <span className="text-sm text-gray-300">
+              Phase:{' '}
+              <span className="text-emerald-400 font-medium">{phaseLabel(campaign.phase)}</span>
+            </span>
             {tradeRole && (
               <>
                 <span className="text-xs text-gray-400">·</span>
-                <span className="text-sm text-gray-300">Role: <span className="text-emerald-400 font-medium">{roleLabel(tradeRole)}</span></span>
+                <span className="text-sm text-gray-300">
+                  Role: <span className="text-emerald-400 font-medium">{roleLabel(tradeRole)}</span>
+                </span>
               </>
             )}
-            <span className={`text-xs px-2 py-0.5 rounded-full ${campaign.status === 'active' ? 'bg-emerald-500/20 text-emerald-400' : 'bg-gray-700 text-gray-400'}`}>
+            <span
+              className={`text-xs px-2 py-0.5 rounded-full ${campaign.status === 'active' ? 'bg-emerald-500/20 text-emerald-400' : 'bg-gray-700 text-gray-400'}`}
+            >
               {campaign.status === 'active' ? 'Active' : 'Completed'}
             </span>
           </div>
@@ -294,7 +322,10 @@ export function TradeForm() {
             {availableCampaigns.length > 0 && (
               <button
                 type="button"
-                onClick={() => { setShowCreateCampaign(v => !v); setLinkError(''); }}
+                onClick={() => {
+                  setShowCreateCampaign((v) => !v);
+                  setLinkError('');
+                }}
                 className="text-xs text-emerald-400 hover:text-emerald-300 transition-colors"
               >
                 {showCreateCampaign ? '← Link existing' : '+ Create new'}
@@ -303,7 +334,7 @@ export function TradeForm() {
           </div>
 
           {/* Create new campaign */}
-          {(showCreateCampaign || availableCampaigns.length === 0) ? (
+          {showCreateCampaign || availableCampaigns.length === 0 ? (
             <div className="flex flex-wrap gap-3 items-end">
               <div className="flex-1 min-w-36">
                 <label className="block text-xs text-gray-400 mb-1">Strategy</label>

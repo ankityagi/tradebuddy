@@ -69,7 +69,14 @@ export async function calculateGreeks(input: GreeksInput): Promise<GreeksResult 
     if (timeToExpiry <= 0) {
       // Option has expired
       return {
-        delta: input.optionType === 'call' ? (stockPrice > input.strike ? 1 : 0) : (stockPrice < input.strike ? -1 : 0),
+        delta:
+          input.optionType === 'call'
+            ? stockPrice > input.strike
+              ? 1
+              : 0
+            : stockPrice < input.strike
+              ? -1
+              : 0,
         gamma: 0,
         theta: 0,
         vega: 0,
@@ -97,7 +104,9 @@ export async function calculateGreeks(input: GreeksInput): Promise<GreeksResult 
     const isCall = input.optionType === 'call';
 
     // Calculate d1 and d2 for Black-Scholes
-    const d1 = (Math.log(stockPrice / input.strike) + (RISK_FREE_RATE + (iv * iv) / 2) * timeToExpiry) / (iv * Math.sqrt(timeToExpiry));
+    const d1 =
+      (Math.log(stockPrice / input.strike) + (RISK_FREE_RATE + (iv * iv) / 2) * timeToExpiry) /
+      (iv * Math.sqrt(timeToExpiry));
     const d2 = d1 - iv * Math.sqrt(timeToExpiry);
 
     // Standard normal CDF
@@ -113,7 +122,7 @@ export async function calculateGreeks(input: GreeksInput): Promise<GreeksResult 
       x = Math.abs(x) / Math.sqrt(2);
 
       const t = 1.0 / (1.0 + p * x);
-      const y = 1.0 - (((((a5 * t + a4) * t) + a3) * t + a2) * t + a1) * t * Math.exp(-x * x);
+      const y = 1.0 - ((((a5 * t + a4) * t + a3) * t + a2) * t + a1) * t * Math.exp(-x * x);
 
       return 0.5 * (1.0 + sign * y);
     };
@@ -138,20 +147,27 @@ export async function calculateGreeks(input: GreeksInput): Promise<GreeksResult 
     let theta: number;
     const commonTheta = -(stockPrice * n(d1) * iv) / (2 * Math.sqrt(timeToExpiry));
     if (isCall) {
-      theta = (commonTheta - RISK_FREE_RATE * input.strike * Math.exp(-RISK_FREE_RATE * timeToExpiry) * N(d2)) / 365;
+      theta =
+        (commonTheta -
+          RISK_FREE_RATE * input.strike * Math.exp(-RISK_FREE_RATE * timeToExpiry) * N(d2)) /
+        365;
     } else {
-      theta = (commonTheta + RISK_FREE_RATE * input.strike * Math.exp(-RISK_FREE_RATE * timeToExpiry) * N(-d2)) / 365;
+      theta =
+        (commonTheta +
+          RISK_FREE_RATE * input.strike * Math.exp(-RISK_FREE_RATE * timeToExpiry) * N(-d2)) /
+        365;
     }
 
     // Vega (per 1% change in IV)
-    const vega = stockPrice * Math.sqrt(timeToExpiry) * n(d1) / 100;
+    const vega = (stockPrice * Math.sqrt(timeToExpiry) * n(d1)) / 100;
 
     // Rho (per 1% change in interest rate)
     let rho: number;
     if (isCall) {
-      rho = input.strike * timeToExpiry * Math.exp(-RISK_FREE_RATE * timeToExpiry) * N(d2) / 100;
+      rho = (input.strike * timeToExpiry * Math.exp(-RISK_FREE_RATE * timeToExpiry) * N(d2)) / 100;
     } else {
-      rho = -input.strike * timeToExpiry * Math.exp(-RISK_FREE_RATE * timeToExpiry) * N(-d2) / 100;
+      rho =
+        (-input.strike * timeToExpiry * Math.exp(-RISK_FREE_RATE * timeToExpiry) * N(-d2)) / 100;
     }
 
     return {
@@ -207,7 +223,7 @@ export async function calculateGreeksForMultiple(
 
     // Small delay between batches to avoid rate limiting
     if (i + batchSize < options.length) {
-      await new Promise(resolve => setTimeout(resolve, 200));
+      await new Promise((resolve) => setTimeout(resolve, 200));
     }
   }
 

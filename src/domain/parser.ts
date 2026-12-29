@@ -82,7 +82,9 @@ function parseDescriptionLine(s: string) {
   // PUT (IREN) ... JAN 16 26 $45 (100 SHS) (Margin)
   const tickerM = s.match(/\(([A-Z]{1,6})\)/);
   const typeM = s.match(/\b(PUT|CALL)\b/i);
-  const expiryM = s.match(/(JAN|FEB|MAR|APR|MAY|JUN|JUL|AUG|SEP|OCT|NOV|DEC)\s+(\d{1,2})\s+(\d{2,4})\b/i);
+  const expiryM = s.match(
+    /(JAN|FEB|MAR|APR|MAY|JUN|JUL|AUG|SEP|OCT|NOV|DEC)\s+(\d{1,2})\s+(\d{2,4})\b/i
+  );
   const strikeM = s.match(/\$(\d+(?:\.\d{1,2})?)/);
   const sizeM = s.match(/\((\d+)\s*SHS\)/i);
   const margin = /\(Margin\)/i.test(s);

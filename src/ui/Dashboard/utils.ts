@@ -39,36 +39,35 @@ export interface AllocationData {
  * Calculate dashboard statistics from trades
  */
 export function calculateStats(trades: Trade[]): DashboardStats {
-  const closedTrades = trades.filter(t => t.status === 'closed');
-  const openTrades = trades.filter(t => t.status === 'open');
+  const closedTrades = trades.filter((t) => t.status === 'closed');
+  const openTrades = trades.filter((t) => t.status === 'open');
 
   // Realized P&L from closed trades
   const realizedPL = closedTrades.reduce((sum, t) => sum + (t.realizedPL ?? 0), 0);
 
   // Premium collected from sell trades vs paid on buy trades
   const premiumCollected = trades
-    .filter(t => t.legs[0]?.side === 'sell')
-    .reduce((sum, t) => sum + (t.entryPrice * t.quantity), 0);
+    .filter((t) => t.legs[0]?.side === 'sell')
+    .reduce((sum, t) => sum + t.entryPrice * t.quantity, 0);
 
   const premiumPaid = trades
-    .filter(t => t.legs[0]?.side === 'buy')
-    .reduce((sum, t) => sum + (t.entryPrice * t.quantity), 0);
+    .filter((t) => t.legs[0]?.side === 'buy')
+    .reduce((sum, t) => sum + t.entryPrice * t.quantity, 0);
 
   const totalPremium = premiumCollected;
 
   // Outstanding premium from open sell trades
   const outstandingPremium = openTrades
-    .filter(t => {
+    .filter((t) => {
       const leg = t.legs[0];
       return leg?.side === 'sell';
     })
-    .reduce((sum, t) => sum + (t.entryPrice * t.quantity), 0);
+    .reduce((sum, t) => sum + t.entryPrice * t.quantity, 0);
 
   // Win rate: profitable closed trades / total closed trades
-  const profitableTrades = closedTrades.filter(t => (t.realizedPL ?? 0) > 0);
-  const winRate = closedTrades.length > 0
-    ? (profitableTrades.length / closedTrades.length) * 100
-    : 0;
+  const profitableTrades = closedTrades.filter((t) => (t.realizedPL ?? 0) > 0);
+  const winRate =
+    closedTrades.length > 0 ? (profitableTrades.length / closedTrades.length) * 100 : 0;
 
   return {
     realizedPL,
@@ -88,12 +87,12 @@ export function calculateStats(trades: Trade[]): DashboardStats {
  * Group trades by month for performance chart
  */
 export function calculateMonthlyPerformance(trades: Trade[]): MonthlyData[] {
-  const closedTrades = trades.filter(t => t.status === 'closed' && t.realizedPL !== undefined);
+  const closedTrades = trades.filter((t) => t.status === 'closed' && t.realizedPL !== undefined);
 
   // Group by month
   const monthlyMap = new Map<string, { csp: number; cc: number; long: number; losses: number }>();
 
-  closedTrades.forEach(trade => {
+  closedTrades.forEach((trade) => {
     const date = new Date(trade.closedAt || trade.createdAt);
     const monthKey = `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}`;
 
@@ -121,13 +120,16 @@ export function calculateMonthlyPerformance(trades: Trade[]): MonthlyData[] {
   const result: MonthlyData[] = [];
   const sortedMonths = Array.from(monthlyMap.keys()).sort();
 
-  sortedMonths.forEach(month => {
+  sortedMonths.forEach((month) => {
     const data = monthlyMap.get(month)!;
     const [year, monthNum] = month.split('-');
-    const displayMonth = new Date(parseInt(year), parseInt(monthNum) - 1).toLocaleDateString('en-US', {
-      month: 'short',
-      year: 'numeric',
-    });
+    const displayMonth = new Date(parseInt(year), parseInt(monthNum) - 1).toLocaleDateString(
+      'en-US',
+      {
+        month: 'short',
+        year: 'numeric',
+      }
+    );
 
     const total = data.csp + data.cc + data.long + data.losses;
 
@@ -158,13 +160,13 @@ export interface CampaignStats {
  * Calculate campaign-level statistics
  */
 export function calculateCampaignStats(campaigns: Campaign[], trades: Trade[]): CampaignStats {
-  const completed = campaigns.filter(c => c.status === 'completed');
-  const wins = completed.filter(c => campaignNetPL(c, trades) > 0);
+  const completed = campaigns.filter((c) => c.status === 'completed');
+  const wins = completed.filter((c) => campaignNetPL(c, trades) > 0);
   const totalPL = campaigns.reduce((sum, c) => sum + campaignNetPL(c, trades), 0);
 
   return {
     totalCampaigns: campaigns.length,
-    activeCampaigns: campaigns.filter(c => c.status === 'active').length,
+    activeCampaigns: campaigns.filter((c) => c.status === 'active').length,
     completedCampaigns: completed.length,
     campaignWinRate: completed.length > 0 ? (wins.length / completed.length) * 100 : 0,
     totalCampaignPL: totalPL,
@@ -175,10 +177,10 @@ export function calculateCampaignStats(campaigns: Campaign[], trades: Trade[]): 
  * Calculate allocation by ticker
  */
 export function calculateAllocationByTicker(trades: Trade[]): AllocationData[] {
-  const openTrades = trades.filter(t => t.status === 'open');
+  const openTrades = trades.filter((t) => t.status === 'open');
   const tickerMap = new Map<string, number>();
 
-  openTrades.forEach(trade => {
+  openTrades.forEach((trade) => {
     const value = trade.entryPrice * trade.quantity;
     tickerMap.set(trade.ticker, (tickerMap.get(trade.ticker) || 0) + value);
   });
@@ -198,21 +200,21 @@ export function calculateAllocationByTicker(trades: Trade[]): AllocationData[] {
  * Calculate allocation by strategy
  */
 export function calculateAllocationByStrategy(trades: Trade[]): AllocationData[] {
-  const openTrades = trades.filter(t => t.status === 'open');
+  const openTrades = trades.filter((t) => t.status === 'open');
   const strategyMap = new Map<string, number>();
 
-  openTrades.forEach(trade => {
+  openTrades.forEach((trade) => {
     const value = trade.entryPrice * trade.quantity;
     const strategy = categorizeStrategy(trade.strategy);
     strategyMap.set(strategy, (strategyMap.get(strategy) || 0) + value);
   });
 
   const strategyColors: Record<string, string> = {
-    'CSP': '#3B82F6',
+    CSP: '#3B82F6',
     'Covered Call': '#10B981',
     'Long Put': '#8B5CF6',
     'Long Call': '#F59E0B',
-    'Other': '#6B7280',
+    Other: '#6B7280',
   };
 
   return Array.from(strategyMap.entries())

@@ -10,21 +10,24 @@ dedicated Strategy Dashboard — while keeping per-trade P/L fully intact.
 
 ### Two levels of tracking (both always available)
 
-| Level | Where | What it answers |
-|---|---|---|
-| Per-trade P/L | Column M on each ticker tab | Did this specific CSP/CC win or lose? |
-| Campaign P/L | Sum of M across linked trades | Did this entire wheel run make money? |
-| ACB | Computed: `assignedStrike − netPremium` | What's my breakeven so I never sell a CC below cost? |
+| Level         | Where                                   | What it answers                                      |
+| ------------- | --------------------------------------- | ---------------------------------------------------- |
+| Per-trade P/L | Column M on each ticker tab             | Did this specific CSP/CC win or lose?                |
+| Campaign P/L  | Sum of M across linked trades           | Did this entire wheel run make money?                |
+| ACB           | Computed: `assignedStrike − netPremium` | What's my breakeven so I never sell a CC below cost? |
 
 ### Sheet structure changes
 
 **Existing ticker tabs** gain two optional columns:
+
 ```
 ... O:Status  P:Notes  Q:CampaignID  R:TradeRole
 ```
+
 Existing rows without a campaign have blank Q and R — fully backward-compatible.
 
 **New `Campaigns` tab** (auto-created on first campaign):
+
 ```
 A:ID  B:Ticker  C:Type  D:Status  E:Phase  F:TradeIDs  G:AssignedStrike
 H:AssignedAt  I:LeapsCost  J:LeapsStrike  K:LeapsExpiry  L:StartedAt
@@ -39,6 +42,7 @@ M:CompletedAt  N:Notes
 Nothing visible to the user yet.
 
 Files touched:
+
 - `src/domain/types.ts` — add `Campaign`, `CampaignType`, `WheelPhase`, `PMCCPhase`,
   `CampaignStatus`, `TradeRole`; extend `Trade` with `campaignId?` and `tradeRole?`
 - `src/services/sheets.ts` — add `CAMPAIGNS_TAB` constant, `SheetCampaign` interface,
@@ -57,6 +61,7 @@ Files touched:
 No UI yet, but fully testable.
 
 Files touched:
+
 - `src/domain/campaigns.ts` (new) — `wheelACB`, `pmccACB`, `campaignNetPL`,
   `campaignPremiumCollected`, `inferTradeRole`, `nextWheelPhase`
 
@@ -68,6 +73,7 @@ Files touched:
 that ticker and prompt the user to link the trade.
 
 Files touched:
+
 - `src/ui/PastePanel.tsx` — after parse, check for active campaigns on the ticker;
   show inline banner "Active Wheel on AAPL — link to campaign?"; auto-detect
   `tradeRole` from parsed trade type; write `campaignId` + `tradeRole` on save
@@ -83,6 +89,7 @@ capturing net credit from BTC + STO as a single transaction.
 **Goal:** Dedicated page showing active and completed campaigns as cards.
 
 Files touched:
+
 - `src/ui/Strategies/index.tsx` (new) — page container, active/completed split
 - `src/ui/Strategies/WheelCampaignCard.tsx` (new) — phase timeline, ACB, open CC
 - `src/ui/Strategies/PMCCCampaignCard.tsx` (new) — LEAPS details, extrinsic check,
@@ -91,6 +98,7 @@ Files touched:
 - Nav component — add Strategies link
 
 ### WheelCampaignCard display
+
 ```
 AAPL · Wheel · Active                    Phase: ● Selling Calls
 ──────────────────────────────────────────────────────────────
@@ -106,6 +114,7 @@ Campaign P/L:      +$630 collected   [view trades ↗]
 ```
 
 ### PMCCCampaignCard display
+
 ```
 TSLA · PMCC · Active                     Phase: ● Selling Calls
 ──────────────────────────────────────────────────────────────
@@ -126,6 +135,7 @@ Campaign P/L:      +$1,240 realized
 **Goal:** Campaign-level win rate and monthly chart context.
 
 Files touched:
+
 - `src/ui/Dashboard/utils.ts` — add `calculateCampaignStats`: campaign win rate
   (win = completed campaign with positive net P/L), avg campaign duration
 - `src/ui/Dashboard/index.tsx` — add campaign stat cards alongside existing ones

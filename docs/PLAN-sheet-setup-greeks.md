@@ -1,7 +1,9 @@
 # Feature Plan: Sheet Setup & Greeks Population
 
 ## Overview
+
 Two main features to implement:
+
 1. **New Sheet Setup** - Help new users create a properly formatted Google Sheet
 2. **Greeks Population** - Calculate and display option Greeks (Delta, Gamma, Theta, Vega, Rho)
 
@@ -10,6 +12,7 @@ Two main features to implement:
 ## Feature 1: New Sheet Setup Wizard
 
 ### User Flow
+
 1. User signs in with Google OAuth
 2. If no sheet is connected, show "Create New Sheet" option alongside "Connect Existing Sheet"
 3. Wizard creates a new Google Sheet with:
@@ -20,19 +23,23 @@ Two main features to implement:
 ### Implementation
 
 #### New Components
+
 - `src/ui/SheetWizard.tsx` - Multi-step wizard component
 - `src/services/sheetTemplate.ts` - Template definitions
 
 #### Sheet Structure to Create
+
 ```
 Columns: Ticker | Type | Strike | Qty | Delta | Opened | Expiry | DTE | Premium ($) | Exit | Fee | P/L | ROI | Status | Helper
 ```
 
 #### API Calls Needed
+
 - `sheets.googleapis.com/v4/spreadsheets` (POST) - Create new spreadsheet
 - `sheets.googleapis.com/v4/spreadsheets/{id}:batchUpdate` - Format headers, add conditional formatting
 
 ### Tasks
+
 - [ ] Add "Create New Sheet" button to SheetSetup component
 - [ ] Create SheetWizard component with steps
 - [ ] Implement `createNewSpreadsheet()` in sheets service
@@ -47,33 +54,42 @@ Columns: Ticker | Type | Strike | Qty | Delta | Opened | Expiry | DTE | Premium 
 ### Options for Calculating Greeks
 
 #### Option A: Client-side calculation with `@uqee/black-scholes` (Recommended)
+
 **Pros:**
+
 - No backend needed
 - Fast calculations
 - TypeScript support
 - Includes implied volatility calculation
 
 **Cons:**
+
 - Need to fetch current stock price & IV from external API
 - Black-Scholes assumes European options (American options need adjustments)
 
 **npm package:** `@uqee/black-scholes`
 
 #### Option B: Use `greeks` npm package
+
 **Pros:**
+
 - Simple API
 - Well-tested
 
 **Cons:**
+
 - 11 years old, may lack modern features
 - No TypeScript types
 
 #### Option C: Backend service with Python (yoptions/financetoolkit)
+
 **Pros:**
+
 - More accurate Greeks from yoptions
 - Access to real-time Yahoo Finance data
 
 **Cons:**
+
 - Requires backend infrastructure
 - Added complexity
 
@@ -82,6 +98,7 @@ Columns: Ticker | Type | Strike | Qty | Delta | Opened | Expiry | DTE | Premium 
 #### Implementation Plan
 
 1. **Install dependencies**
+
    ```bash
    npm install @uqee/black-scholes
    ```
@@ -103,6 +120,7 @@ Columns: Ticker | Type | Strike | Qty | Delta | Opened | Expiry | DTE | Premium 
 ### Greeks Calculation Formula (Black-Scholes)
 
 Required inputs:
+
 - `S` - Current stock price
 - `K` - Strike price
 - `T` - Time to expiration (years)
@@ -112,14 +130,15 @@ Required inputs:
 
 ### Market Data Sources
 
-| Source | Cost | Features |
-|--------|------|----------|
-| Yahoo Finance (unofficial) | Free | Stock price, options chain, IV |
-| Alpha Vantage | Free tier | Stock price, limited options |
-| Polygon.io | $29/mo | Full options data, Greeks |
-| Tradier | Free (delayed) | Full options chain |
+| Source                     | Cost           | Features                       |
+| -------------------------- | -------------- | ------------------------------ |
+| Yahoo Finance (unofficial) | Free           | Stock price, options chain, IV |
+| Alpha Vantage              | Free tier      | Stock price, limited options   |
+| Polygon.io                 | $29/mo         | Full options data, Greeks      |
+| Tradier                    | Free (delayed) | Full options chain             |
 
 ### Tasks
+
 - [ ] Install `@uqee/black-scholes` package
 - [ ] Create `src/services/greeks.ts` with calculation functions
 - [ ] Create `src/services/marketData.ts` for fetching stock prices
@@ -133,11 +152,13 @@ Required inputs:
 ## Priority Order
 
 ### Phase 1: Sheet Setup (simpler, immediate value)
+
 1. Create new spreadsheet functionality
 2. Sheet template with proper formatting
 3. Wizard UI
 
 ### Phase 2: Greeks Calculation
+
 1. Install Black-Scholes package
 2. Create Greeks calculation service
 3. Integrate market data fetching
@@ -146,6 +167,7 @@ Required inputs:
 ---
 
 ## Questions to Resolve
+
 1. Should Greeks be stored in the Google Sheet or calculated on-demand?
 2. Which market data API to use? (Yahoo Finance is free but unofficial)
 3. Should we show all Greeks or just Delta initially?
