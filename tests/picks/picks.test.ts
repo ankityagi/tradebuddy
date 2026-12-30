@@ -1,0 +1,361 @@
+import { describe, expect, it, vi } from 'vitest';
+import { buildUrl, paced } from '../../picks/http.ts';
+import {
+  estimateChange,
+  guidanceRecord,
+  pullbackHolding,
+  scoreStock,
+  type ScoreInput,
+} from '../../picks/score.ts';
+import { screen, sectorFund, sectorLead, type Clients } from '../../picks/screen.ts';
+import { alphaVantage, annualValues, parseMetrics } from '../../picks/sources.ts';
+import {
+  addDays,
+  buildTrade,
+  realizedVolatility,
+  volatilityLevel,
+  type Limits,
+  type Trade,
+} from '../../picks/trades.ts';
+import { parseChain, type OptionQuote } from '../../picks/tradier.ts';
+import { decide, type Case } from '../../picks/verdict.ts';
+
+const TODAY = '2026-12-30';
+
+describe('network guard', () => {
+  it('allows market data and blocks accounts, orders and other hosts', () => {
+    expect(buildUrl('https://api.tradier.com/v1/markets/quotes', { symbols: 'A' }).search).toBe(
+      '?symbols=A'
+    );
+    for (const url of [
+      'https://api.tradier.com/v1/accounts/1/orders',
+      'https://api.tradier.com/v1/markets/../accounts/1/orders',
+      'https://api.tradier.com/v1/user/profile',
+      'http://api.tradier.com/v1/markets/quotes',
+      'https://example.com/v1/markets/quotes',
+    ]) {
+      expect(() => buildUrl(url), url).toThrow('Blocked');
+    }
+  });
+
+  it('keeps pacing after a failed call', async () => {
+    const get = vi.fn().mockRejectedValueOnce(new Error('no')).mockResolvedValueOnce(1);
+    const slow = paced(get, 1);
+    await expect(slow('a')).rejects.toThrow('no');
+    await expect(slow('b')).resolves.toBe(1);
+  });
+});
+
+describe('sources', () => {
+  it('reads chains with one, many or no contracts', () => {
+    const row = {
+      symbol: 'X',
+      option_type: 'put',
+      strike: 50,
+      expiration_date: '2027-02-05',
+      bid: 1,
+      ask: 1.1,
+      open_interest: 500,
+      greeks: { delta: -0.3, mid_iv: 0, smv_vol: 0.4 },
+    };
+    expect(parseChain({ options: null })).toEqual([]);
+    expect(parseChain({ options: { option: row } })).toMatchObject([{ type: 'put', iv: 0.4 }]);
+    expect(
+      parseChain({ options: { option: [row, { ...row, greeks: null }] } })[1].delta
+    ).toBeNull();
+  });
+
+  it('treats absent ratios as missing, not zero', () => {
+    const m = parseMetrics({ metric: { peTTM: null, revenueGrowthTTMYoy: 0 } });
+    expect(m.pe).toBeNull();
+    expect(m.revenueGrowth).toBe(0);
+  });
+
+  it('reports an Alpha Vantage limit without leaking the key', async () => {
+    const api = alphaVantage(
+      async () => ({ Information: 'key SECRET is over the limit' }),
+      'SECRET'
+    );
+    const error = await api.estimates('A').catch((e: Error) => e);
+    expect((error as Error).message).toContain('refused');
+    expect((error as Error).message).not.toContain('SECRET');
+  });
+
+  it('keeps full years and the latest filing for each', () => {
+    const fact = {
+      form: '10-K',
+      start: '2025-01-01',
+      end: '2025-12-31',
+      val: 1,
+      filed: '2026-02-01',
+    };
+    expect(
+      annualValues([
+        fact,
+        { ...fact, val: 2, filed: '2027-02-01' },
+        { ...fact, start: '2025-10-01', val: 9, filed: '2028-01-01' },
+        { ...fact, form: '10-Q', val: 9, filed: '2028-01-01' },
+      ])
+    ).toMatchObject([{ value: 2 }]);
+  });
+});
+
+const bars = (closes: number[]) =>
+  closes.map((close, i) => ({ date: addDays('2026-01-01', i), close }));
+const fell = bars([...Array(40).keys()].map((i) => 100 - i));
+const strong: ScoreInput = {
+  metrics: {
+    marketCapMillions: 50_000,
+    high52: 100,
+    revenueGrowth: 25,
+    operatingMargin: 30,
+    freeCashFlowPerShare: 4,
+    debtToEquity: 0.2,
+    pe: 15,
+    peHistory: [30, 28, 26],
+  },
+  price: 70,
+  peerPes: [25, 30, 35],
+  estimates: [{ date: '2027-12-31', horizon: 'year', eps: 11, eps90DaysAgo: 10 }],
+  guidanceRaised: true,
+  bars: [...fell, ...bars([...Array(20).keys()].map((i) => 65 + i * 0.5))],
+  sectorLead: [1, 2, 3],
+};
+
+describe('scoring', () => {
+  it('gives a stock that is strong everywhere 100 points', () => {
+    expect(scoreStock(strong, TODAY)).toMatchObject({ total: 100, missing: [] });
+  });
+
+  it('gives missing data no points and names it', () => {
+    const score = scoreStock({ ...strong, estimates: null, sectorLead: [] }, TODAY);
+    expect(score.total).toBe(70);
+    expect(score.missing).toEqual(['estimate changes', 'sector trend']);
+  });
+
+  it('does not count a loss as a cheap valuation', () => {
+    const score = scoreStock({ ...strong, metrics: { ...strong.metrics, pe: -5 } }, TODAY);
+    expect(score.parts.valuation).toBe(0);
+  });
+
+  it('ignores past periods and handles negative estimates', () => {
+    const e = { horizon: 'year', eps: -1, eps90DaysAgo: -2 };
+    expect(estimateChange([{ ...e, date: '2027-12-31' }], TODAY)).toBe(0.5);
+    expect(estimateChange([{ ...e, date: '2025-12-31' }], TODAY)).toBeNull();
+  });
+
+  it('tells a pullback that is holding from a continuing slide', () => {
+    expect(pullbackHolding(strong.bars)).toBe(true);
+    expect(pullbackHolding(bars([...Array(60).keys()].map((i) => 100 - i)))).toBe(false);
+    expect(pullbackHolding(bars([1, 2]))).toBeNull();
+  });
+
+  it('scores guidance, and refuses with under four quarters', () => {
+    const q = (quarter: string, actual: number) => ({ quarter, low: 90, high: 110, actual });
+    expect(guidanceRecord([q('2026Q1', 1)]).note).toBe('not enough data');
+    const record = guidanceRecord([
+      q('2026Q1', 100),
+      q('2026Q2', 120),
+      q('2026Q3', 80),
+      q('2025Q4', 100),
+    ]);
+    expect(record.metOrBeat).toBe(0.75);
+    expect(record.averageGapFromMidpoint).toBeCloseTo(0);
+    const wide = ['1', '2', '3', '4'].map((n) => q(`2026Q${n}`, 130));
+    expect(guidanceRecord(wide).note).toContain('cautious');
+  });
+});
+
+describe('screen', () => {
+  it('matches sectors and measures their lead', () => {
+    expect(sectorFund('Semiconductors')).toBe('XLK');
+    expect(sectorFund('Something else')).toBeNull();
+    const flat = bars(Array(260).fill(100));
+    const up = bars([...Array(259).fill(100), 110]);
+    expect(sectorLead(up, flat).map(Math.round)).toEqual([10, 10, 10]);
+    expect(sectorLead([], flat)).toEqual([]);
+  });
+
+  it('drops small and foreign companies and survives a failed lookup', async () => {
+    const listing = (symbol: string) => ({ cik: symbol, symbol, name: symbol });
+    const api = {
+      sec: { listings: async () => ['BIG', 'SMALL', 'ABROAD', 'BROKEN', 'SKIP'].map(listing) },
+      finnhub: {
+        metrics: async (symbol: string) => {
+          if (symbol === 'BROKEN') throw new Error('down');
+          return { ...strong.metrics, marketCapMillions: symbol === 'SMALL' ? 5 : 50_000 };
+        },
+        profile: async (symbol: string) => ({
+          name: symbol,
+          country: symbol === 'ABROAD' ? 'CH' : 'US',
+          industry: 'Software',
+        }),
+        price: async () => 70,
+        peers: async () => ['P1', 'P2', 'P3'],
+      },
+      alphaVantage: null,
+      tradier: { history: async () => strong.bars },
+    } as unknown as Clients;
+    const result = await screen(api, {
+      today: TODAY,
+      offset: 0,
+      limit: 10,
+      exclude: ['SKIP'],
+      shortlist: 5,
+    });
+    expect(result.candidates.map((c) => c.symbol)).toEqual(['BIG']);
+    expect(result.candidates[0].screen).toBe('quality on sale');
+    expect(result.candidates[0].score.missing).toContain('estimate changes');
+    expect(result.problems).toEqual(['BROKEN ratios: down']);
+  });
+});
+
+describe('verdict rules', () => {
+  const base: Case = {
+    bull: 75,
+    bear: 50,
+    missingKeyResearch: [],
+    daysToEarnings: 40,
+    volatility: 'normal',
+    peak: 'years away',
+    gladToOwnLower: true,
+    sharesOwned: 0,
+    upsideLimited: false,
+    optionsTradable: true,
+  };
+  const cases: [string, Partial<Case>, string, string | null][] = [
+    ['missing research', { missingKeyResearch: ['financials'] }, 'leave alone', null],
+    ['a close call', { bear: 66 }, 'leave alone', null],
+    ['a lead of exactly 10', { bear: 65 }, 'options', 'LEAPS call or PMCC'],
+    ['earnings in seven days', { daysToEarnings: 7 }, 'wait', null],
+    ['earnings already past', { daysToEarnings: -1 }, 'options', 'LEAPS call or PMCC'],
+    ['high volatility', { volatility: 'high' }, 'options', 'cash-secured put'],
+    ['peak within a year', { peak: 'within a year' }, 'options', 'call spread'],
+    [
+      'peak within a year, low volatility',
+      { peak: 'within a year', volatility: 'low' },
+      'options',
+      'long call',
+    ],
+    [
+      'owned with limited upside',
+      { peak: 'already peaked', sharesOwned: 100, upsideLimited: true },
+      'options',
+      'covered call',
+    ],
+    ['owned', { peak: 'already peaked', sharesOwned: 100 }, 'hold', null],
+    ['poor option prices', { optionsTradable: false }, 'stock', null],
+    ['a small bear win', { bull: 50, bear: 69 }, 'leave alone', null],
+    ['a bear win of exactly 20', { bull: 50, bear: 70 }, 'options', 'put spread'],
+    [
+      'a clear bear win, low volatility',
+      { bull: 40, bear: 70, volatility: 'low' },
+      'options',
+      'long put',
+    ],
+    [
+      'a clear bear win, poor prices',
+      { bull: 40, bear: 70, optionsTradable: false },
+      'leave alone',
+      null,
+    ],
+  ];
+  it.each(cases)('handles %s', (_name, change, action, structure) => {
+    expect(decide({ ...base, ...change })).toMatchObject({ action, structure });
+  });
+});
+
+describe('trades', () => {
+  const limits: Limits = { freeCash: 20_000, costBasis: 95, nextEarnings: null, exDividend: null };
+  const quote = (
+    type: 'call' | 'put',
+    strike: number,
+    days: number,
+    delta: number,
+    price: number
+  ): OptionQuote => ({
+    symbol: `${type}${strike}-${days}`,
+    type,
+    strike,
+    expiration: addDays(TODAY, days),
+    bid: price - 0.05,
+    ask: price + 0.05,
+    openInterest: 1000,
+    delta,
+    iv: 0.4,
+  });
+  const chain = [
+    quote('put', 95, 37, -0.28, 2.5),
+    quote('call', 110, 37, 0.25, 2),
+    quote('call', 80, 400, 0.8, 28),
+    quote('call', 100, 100, 0.55, 8),
+    quote('call', 115, 100, 0.3, 3),
+    quote('put', 100, 100, -0.55, 8),
+    quote('put', 85, 100, -0.3, 3),
+  ];
+  const build = (structure: Parameters<typeof buildTrade>[0], change: Partial<Limits> = {}) =>
+    buildTrade(structure, chain, TODAY, { ...limits, ...change }) as Trade & { none?: string };
+
+  it('prices a cash-secured put and leaves by 21 days before expiry', () => {
+    expect(build('cash-secured put')).toMatchObject({
+      cost: -250,
+      maxLoss: 9250,
+      exitBy: addDays(TODAY, 16),
+    });
+    expect(build('cash-secured put', { freeCash: 9000 }).none).toContain('$9500');
+  });
+
+  it('refuses a put that pays under 2%', () => {
+    const cheap = [quote('put', 95, 37, -0.28, 1.5)];
+    expect(buildTrade('cash-secured put', cheap, TODAY, limits)).toHaveProperty('none');
+  });
+
+  it('builds a PMCC whose short strike covers its cost', () => {
+    const pmcc = build('LEAPS call or PMCC');
+    expect(pmcc).toMatchObject({ structure: 'PMCC', cost: 2600, maxLoss: 2600, stopAtLoss: 1300 });
+    expect(pmcc.exitBy).toBe(addDays(TODAY, 310));
+    expect(pmcc.notes).toContain('Open both legs as one combined order');
+  });
+
+  it('falls back to a LEAPS call when the short strike would lock in a loss', () => {
+    const dear = [quote('call', 80, 400, 0.8, 40), quote('call', 110, 37, 0.25, 2)];
+    expect(buildTrade('LEAPS call or PMCC', dear, TODAY, limits)).toMatchObject({
+      structure: 'LEAPS call',
+    });
+  });
+
+  it('builds call and put spreads with a capped loss', () => {
+    expect(build('call spread')).toMatchObject({ cost: 500, maxLoss: 500 });
+    expect(build('put spread').legs.map((l) => l.strike)).toEqual([100, 85]);
+  });
+
+  it('sells covered calls only above cost basis, and flags earnings and dividends', () => {
+    expect(build('covered call', { costBasis: 120 })).toHaveProperty('none');
+    expect(build('covered call', { costBasis: null })).toHaveProperty('none');
+    const notes = build('covered call', {
+      nextEarnings: addDays(TODAY, 20),
+      exDividend: addDays(TODAY, 10),
+    }).notes.join(' ');
+    expect(notes).toContain(addDays(TODAY, 20));
+    expect(notes).toContain(addDays(TODAY, 9));
+  });
+
+  it('will not trade thin, wide or badly matched contracts', () => {
+    const only = (change: Partial<OptionQuote>) =>
+      buildTrade('long put', [{ ...quote('put', 100, 100, -0.6, 8), ...change }], TODAY, limits);
+    expect(only({})).toMatchObject({ structure: 'long put', exitBy: addDays(TODAY, 93) });
+    expect(only({ openInterest: 5 })).toHaveProperty('none');
+    expect(only({ bid: 6 })).toHaveProperty('none');
+    expect(only({ delta: -0.1 })).toHaveProperty('none');
+  });
+
+  it('compares implied with realized volatility', () => {
+    expect(realizedVolatility(bars(Array(31).fill(100)))).toBe(0);
+    expect(realizedVolatility(bars([1, 2]))).toBeNull();
+    expect([0.5, 0.33, 0.25].map((iv) => volatilityLevel(iv, 0.3))).toEqual([
+      'high',
+      'normal',
+      'low',
+    ]);
+  });
+});

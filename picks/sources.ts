@@ -1,0 +1,184 @@
+import { DataError, type GetJson } from './http.ts';
+
+type Row = Record<string, unknown>;
+const num = (value: unknown): number | null => {
+  if (value === null || value === undefined || value === '') return null;
+  const parsed = Number(value);
+  return Number.isFinite(parsed) ? parsed : null;
+};
+
+/** Yearly ratios and prices from Finnhub's basic financials. Percentages are in percent. */
+export interface Metrics {
+  marketCapMillions: number | null;
+  high52: number | null;
+  revenueGrowth: number | null;
+  operatingMargin: number | null;
+  freeCashFlowPerShare: number | null;
+  debtToEquity: number | null;
+  pe: number | null;
+  peHistory: number[];
+}
+
+export function parseMetrics(body: unknown): Metrics {
+  const { metric = {}, series } = (body ?? {}) as {
+    metric?: Row;
+    series?: { annual?: { pe?: { v?: unknown }[] } };
+  };
+  return {
+    marketCapMillions: num(metric.marketCapitalization),
+    high52: num(metric['52WeekHigh']),
+    revenueGrowth: num(metric.revenueGrowthTTMYoy),
+    operatingMargin: num(metric.operatingMarginTTM),
+    freeCashFlowPerShare: num(metric.cashFlowPerShareTTM),
+    debtToEquity: num(metric['totalDebt/totalEquityQuarterly']),
+    pe: num(metric.peTTM),
+    peHistory: (series?.annual?.pe ?? [])
+      .slice(0, 5)
+      .map((p) => num(p.v))
+      .filter((v): v is number => v !== null && v > 0),
+  };
+}
+
+export function finnhub(get: GetJson, key?: string) {
+  const base = 'https://finnhub.io/api/v1';
+  const headers: Record<string, string> = key ? { 'X-Finnhub-Token': key } : {};
+  return {
+    price: async (symbol: string) =>
+      num(((await get(`${base}/quote`, { symbol }, headers)) as Row).c) || null,
+    profile: async (symbol: string) => {
+      const p = (await get(`${base}/stock/profile2`, { symbol }, headers)) as Row;
+      return {
+        name: String(p.name ?? symbol),
+        country: String(p.country ?? ''),
+        industry: String(p.finnhubIndustry ?? ''),
+      };
+    },
+    metrics: async (symbol: string) =>
+      parseMetrics(await get(`${base}/stock/metric`, { symbol, metric: 'all' }, headers)),
+    peers: async (symbol: string) =>
+      ((await get(`${base}/stock/peers`, { symbol }, headers)) as string[]).filter(
+        (peer) => peer !== symbol
+      ),
+    news: async (symbol: string, from: string, to: string) =>
+      ((await get(`${base}/company-news`, { symbol, from, to }, headers)) as Row[]).map((n) => ({
+        date: new Date(Number(n.datetime) * 1000).toISOString().slice(0, 10),
+        headline: String(n.headline),
+        source: String(n.source),
+        url: String(n.url),
+      })),
+    /** The next report date in the window, or null if none is listed. */
+    nextEarnings: async (symbol: string, from: string, to: string) => {
+      const body = (await get(`${base}/calendar/earnings`, { symbol, from, to }, headers)) as {
+        earningsCalendar?: { date: string }[];
+      };
+      return (body.earningsCalendar ?? []).map((e) => e.date).sort()[0] ?? null;
+    },
+  };
+}
+
+export interface Estimate {
+  date: string;
+  horizon: string;
+  eps: number | null;
+  eps90DaysAgo: number | null;
+}
+
+export function alphaVantage(get: GetJson, key: string) {
+  const query = async (params: Record<string, string>) => {
+    const body = (await get('https://www.alphavantage.co/query', {
+      ...params,
+      apikey: key,
+    })) as Row;
+    // Limits and bad keys come back as a normal answer holding only a message. The message can
+    // repeat the key, so it is not passed on.
+    if (body.Information || body.Note || body['Error Message']) {
+      throw new DataError(
+        `Alpha Vantage refused ${params.function} (daily limit, paid item or bad key)`
+      );
+    }
+    return body;
+  };
+  return {
+    estimates: async (symbol: string): Promise<Estimate[]> => {
+      const body = await query({ function: 'EARNINGS_ESTIMATES', symbol });
+      return ((body.estimates ?? []) as Row[]).map((e) => ({
+        date: String(e.date),
+        horizon: String(e.horizon),
+        eps: num(e.eps_estimate_average),
+        eps90DaysAgo: num(e.eps_estimate_average_90_days_ago),
+      }));
+    },
+    /** `quarter` looks like 2026Q3. Returns an empty string when there is no transcript. */
+    transcript: async (symbol: string, quarter: string): Promise<string> => {
+      const body = await query({ function: 'EARNINGS_CALL_TRANSCRIPT', symbol, quarter });
+      return ((body.transcript ?? []) as Row[])
+        .map((part) => `${String(part.speaker)}: ${String(part.content)}`)
+        .join('\n');
+    },
+  };
+}
+
+export interface Listing {
+  cik: string;
+  symbol: string;
+  name: string;
+}
+
+export function sec(get: GetJson, userAgent = 'tradebuddy-picks') {
+  const headers = { 'User-Agent': userAgent };
+  return {
+    /** One listing per company, in the order of the SEC's file. */
+    listings: async (): Promise<Listing[]> => {
+      const body = (await get('https://www.sec.gov/files/company_tickers.json', {}, headers)) as {
+        [index: string]: { cik_str: number; ticker: string; title: string };
+      };
+      const seen = new Map<string, Listing>();
+      for (const row of Object.values(body)) {
+        const cik = String(row.cik_str).padStart(10, '0');
+        if (!seen.has(cik)) seen.set(cik, { cik, symbol: row.ticker, name: row.title });
+      }
+      return [...seen.values()];
+    },
+    /** Values of one reported item from annual reports, newest first. */
+    annual: async (cik: string, concept: string) => {
+      const body = (await get(
+        `https://data.sec.gov/api/xbrl/companyconcept/CIK${cik}/us-gaap/${concept}.json`,
+        {},
+        headers
+      )) as { units?: Record<string, Row[]> };
+      return annualValues(Object.values(body.units ?? {})[0] ?? []);
+    },
+    /** Recent filings of the given forms, newest first, with links. */
+    filings: async (cik: string, forms: string[], limit = 12) => {
+      const body = (await get(`https://data.sec.gov/submissions/CIK${cik}.json`, {}, headers)) as {
+        filings: { recent: Record<string, string[]> };
+      };
+      const r = body.filings.recent;
+      return r.form
+        .map((form, i) => ({
+          form,
+          date: r.filingDate[i],
+          items: r.items?.[i] ?? '',
+          url: `https://www.sec.gov/Archives/edgar/data/${Number(cik)}/${r.accessionNumber[i].replace(/-/g, '')}/${r.primaryDocument[i]}`,
+        }))
+        .filter((f) => forms.includes(f.form))
+        .slice(0, limit);
+    },
+  };
+}
+
+/** Keeps full-year (or year-end) values from 10-K filings, using the latest filing for each year. */
+export function annualValues(facts: Row[]) {
+  const byEnd = new Map<string, { end: string; value: number; filed: string }>();
+  for (const f of facts) {
+    if (!String(f.form).startsWith('10-K')) continue;
+    if (f.start) {
+      const days = (Date.parse(String(f.end)) - Date.parse(String(f.start))) / 86_400_000;
+      if (days < 340 || days > 380) continue;
+    }
+    const entry = { end: String(f.end), value: Number(f.val), filed: String(f.filed) };
+    const known = byEnd.get(entry.end);
+    if (!known || known.filed < entry.filed) byEnd.set(entry.end, entry);
+  }
+  return [...byEnd.values()].sort((a, b) => b.end.localeCompare(a.end)).slice(0, 5);
+}
