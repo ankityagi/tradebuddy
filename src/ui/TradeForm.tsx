@@ -9,6 +9,7 @@ import type {
   Campaign,
   TradeRole,
   CampaignType,
+  Trade,
 } from '../domain/types';
 import { computeMetrics } from '../domain/risk';
 import { generateAssessment, getRiskLevelColor } from '../domain/assessment';
@@ -66,6 +67,16 @@ function roleLabel(role: TradeRole): string {
   return labels[role] ?? role;
 }
 
+// A trade read from the sheet has its Type column (e.g. "CSP") as its strategy, which is not one
+// of the form's options
+function formStrategy(trade: Trade): Strategy {
+  const known = tradeFormSchema.shape.strategy.safeParse(trade.strategy);
+  if (known.success) return known.data;
+  const leg = trade.legs[0];
+  if (leg?.type === 'stock') return 'stock';
+  return leg?.type === 'call' && leg.side === 'sell' ? 'coveredCall' : 'singleOption';
+}
+
 const initialLeg: Leg = {
   type: 'call',
   side: 'buy',
@@ -112,8 +123,9 @@ export function TradeForm() {
           if (trade) {
             setFormData({
               ticker: trade.ticker,
-              strategy: trade.strategy,
-              legs: trade.legs,
+              strategy: formStrategy(trade),
+              // The sheet stores 0 for a missing strike, which the form does not accept
+              legs: trade.legs.map((leg) => ({ ...leg, strike: leg.strike || undefined })),
               entryPrice: trade.entryPrice,
               quantity: trade.quantity,
               notes: trade.notes || '',
@@ -206,7 +218,6 @@ export function TradeForm() {
       if (isEditing && id) {
         await updateTrade(id, {
           ...validated,
-          status: 'open',
           metrics,
           assessment: assessment.text,
         });

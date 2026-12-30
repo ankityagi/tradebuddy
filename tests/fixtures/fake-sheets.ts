@@ -45,6 +45,8 @@ function failure(message: string): Response {
 export class FakeSheets {
   /** Tab title -> rows, where rows[0] is row 1 of the sheet */
   readonly tabs = new Map<string, string[][]>();
+  /** Tab title -> number of columns, when it differs from the default of 26 */
+  readonly columnCounts = new Map<string, number>();
 
   constructor(tabs: string[] = []) {
     tabs.forEach((title) => this.tabs.set(title, []));
@@ -63,12 +65,17 @@ export class FakeSheets {
     if (!range) return this.metadata();
     if (method === 'GET') return this.read(decodeURIComponent(range));
     if (method === 'PUT') return this.write(decodeURIComponent(range), body.values);
+    if (range.endsWith(':append')) return this.append(decodeURIComponent(range), body.values);
     throw new Error(`Fake Sheets API: unsupported request ${method} ${url.pathname}`);
   };
 
+  private columnCount(title: string): number {
+    return this.columnCounts.get(title) ?? 26;
+  }
+
   private metadata(): Response {
     const sheets = [...this.tabs.keys()].map((title, sheetId) => ({
-      properties: { sheetId, title },
+      properties: { sheetId, title, gridProperties: { columnCount: this.columnCount(title) } },
     }));
     return reply({ sheets });
   }
@@ -77,6 +84,7 @@ export class FakeSheets {
     const { tab, startCol, endCol, startRow, endRow } = parseRange(range);
     const rows = this.tabs.get(tab);
     if (!rows) return failure(`Unable to parse range: ${range}`);
+    if (endCol >= this.columnCount(tab)) return failure(`Range (${range}) exceeds grid limits.`);
     const values = Array.from(rows.slice(startRow, endRow + 1), (row) =>
       trimTrailing(
         Array.from((row ?? []).slice(startCol, endCol + 1), (cell) => cell ?? ''),
@@ -87,9 +95,10 @@ export class FakeSheets {
   }
 
   private write(range: string, values: Cell[][]): Response {
-    const { tab, startCol, startRow } = parseRange(range);
+    const { tab, startCol, endCol, startRow } = parseRange(range);
     const rows = this.tabs.get(tab);
     if (!rows) return failure(`Unable to parse range: ${range}`);
+    if (endCol >= this.columnCount(tab)) return failure(`Range (${range}) exceeds grid limits.`);
     values.forEach((cells, r) => {
       const row = (rows[startRow + r] ??= []);
       cells.forEach((cell, c) => {
@@ -100,13 +109,25 @@ export class FakeSheets {
     return reply({});
   }
 
+  private append(range: string, values: Cell[][]): Response {
+    const tab = range.replace(/:append$/, '');
+    const nextRow = (this.tabs.get(tab)?.length ?? 0) + 1;
+    return this.write(`${tab}!A${nextRow}`, values);
+  }
+
   private batchUpdate(
     requests: Array<{
       addSheet?: { properties: { title: string } };
       duplicateSheet?: { sourceSheetId: number; newSheetName: string };
+      appendDimension?: { sheetId: number; dimension: string; length: number };
     }>
   ): Response {
-    for (const { addSheet, duplicateSheet } of requests) {
+    for (const { addSheet, duplicateSheet, appendDimension } of requests) {
+      if (appendDimension) {
+        const tab = [...this.tabs.keys()][appendDimension.sheetId];
+        this.columnCounts.set(tab, this.columnCount(tab) + appendDimension.length);
+        continue;
+      }
       const title = addSheet?.properties.title ?? duplicateSheet?.newSheetName;
       if (!title) throw new Error('Fake Sheets API: unsupported batchUpdate request');
       if (this.tabs.has(title)) return failure(`A sheet with the name "${title}" already exists.`);

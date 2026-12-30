@@ -26,6 +26,9 @@ dedicated Strategy Dashboard — while keeping per-trade P/L fully intact.
 
 Existing rows without a campaign have blank Q and R — fully backward-compatible.
 
+Column S, `ClosedAt`, is added to a tab the first time one of its trades is closed. If column S
+already holds something else, it is left alone and the close date is not stored.
+
 **New `Campaigns` tab** (auto-created on first campaign):
 
 ```

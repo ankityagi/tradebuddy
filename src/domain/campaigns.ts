@@ -52,15 +52,13 @@ export function wheelACB(campaign: Campaign, trades: Trade[]): number | null {
 
 /**
  * PMCC Adjusted Cost Basis per share.
- * ACB = leapsCost − (shortCallPremium / (contracts × 100))
+ * ACB = leapsCost − (totalNetPremium / (contracts × 100))
  */
 export function pmccACB(campaign: Campaign, trades: Trade[]): number | null {
   if (campaign.type !== 'pmcc' || campaign.leapsCost == null) return null;
   const contracts = campaignContracts(campaign, trades);
-  const shortCallPremium = trades
-    .filter((t) => t.campaignId === campaign.id && t.tradeRole === 'short_call')
-    .reduce((sum, t) => sum + t.entryPrice * t.quantity * 100 - (t.fee ?? 0), 0);
-  return campaign.leapsCost - shortCallPremium / (contracts * 100);
+  const totalPremium = campaignPremiumCollected(campaign, trades);
+  return campaign.leapsCost - totalPremium / (contracts * 100);
 }
 
 /**
@@ -89,19 +87,43 @@ export function campaignIsWin(campaign: Campaign, trades: Trade[]): boolean {
 
 /**
  * Infer the TradeRole a parsed trade should have within a campaign,
- * based on the trade's side, option type, and DTE.
+ * based on the trade's side, option type, and DTE. A call sold against an active PMCC campaign is
+ * a short call; otherwise it is a covered call.
  */
 export function inferTradeRole(
   optionType: 'call' | 'put',
   side: 'buy' | 'sell',
-  dte?: number
+  dte?: number,
+  campaignType?: Campaign['type']
 ): Trade['tradeRole'] {
   if (side === 'sell' && optionType === 'put') return 'csp';
-  if (side === 'sell' && optionType === 'call') return 'cc';
+  if (side === 'sell' && optionType === 'call') {
+    return campaignType === 'pmcc' ? 'short_call' : 'cc';
+  }
   // Deep ITM long-dated call → LEAPS for PMCC
   if (side === 'buy' && optionType === 'call' && dte != null && dte > 180) return 'leaps';
-  if (side === 'buy' && optionType === 'call') return 'short_call';
   return undefined;
+}
+
+/**
+ * Whether a trade with this role can be added to the campaign in its current phase.
+ */
+export function isRoleCompatibleWithCampaign(
+  role: Trade['tradeRole'],
+  campaign: Campaign
+): boolean {
+  if (campaign.type === 'wheel') {
+    if (role === 'csp') return campaign.phase === 'selling_puts';
+    if (role === 'cc') return campaign.phase === 'assigned' || campaign.phase === 'selling_calls';
+    if (role === 'roll') return true;
+  }
+  if (campaign.type === 'pmcc') {
+    if (role === 'short_call') {
+      return campaign.phase === 'leaps_open' || campaign.phase === 'selling_calls';
+    }
+    if (role === 'roll') return true;
+  }
+  return false;
 }
 
 /**

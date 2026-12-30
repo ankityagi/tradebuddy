@@ -10,6 +10,10 @@ import {
   closeTrade,
   getTradesByTicker,
   clearAllTrades,
+  createCampaign,
+  getCampaignById,
+  linkTradeToCampaign,
+  unlinkTradeFromCampaign,
 } from '../src/data/repo';
 import type { CreateTradeInput } from '../src/domain/types';
 import { connectFakeSheets, type FakeSheets } from './fixtures/fake-sheets';
@@ -75,9 +79,7 @@ describe('Repository', () => {
       await expect(createTrade(sampleTradeInput)).rejects.toThrow('No sheet connected');
     });
 
-    // Known bug: duplicating the Template tab does not invalidate the cached tab list, so the
-    // new ticker tab stays invisible for up to 60 seconds.
-    it.fails('shows a trade in a new tab duplicated from Template', async () => {
+    it('shows a trade in a new tab duplicated from Template', async () => {
       connectFakeSheets(['Template']);
       const trade = await createTrade(sampleTradeInput);
 
@@ -158,8 +160,7 @@ describe('Repository', () => {
       expect(updated?.notes).toBe('Adjusted');
     });
 
-    // Known bug: the row is rewritten with the old ticker, so the edit is silently dropped.
-    it.fails('updates the ticker', async () => {
+    it('updates the ticker', async () => {
       const trade = await createTrade(sampleTradeInput);
 
       await updateTrade(trade.id, { ticker: 'TSLA' });
@@ -179,23 +180,86 @@ describe('Repository', () => {
       expect(updated).toEqual({ ...before, notes: 'Adjusted' });
     });
 
-    // Known bug: updateTrade rebuilds the whole row, blanking the columns it does not carry over.
-    it.fails('preserves the fee, delta, IV and exit price columns', async () => {
+    /** An AAPL call whose row also has values the app did not write itself */
+    async function createFilledTrade() {
       const trade = await createTrade({
         ...sampleTradeInput,
         source: { kind: 'paste', parsed: { commission: 0.65, fees: 0.03 } },
       });
       const row = sheet.tabs.get('AAPL')![1];
+      row[1] = 'LONG CALL'; // B: Type
       row[4] = '0.42'; // E: Delta
       row[5] = '35.00%'; // F: IV
       row[10] = '1.25'; // K: Exit
-      const greeksExitAndFee = () =>
-        [4, 5, 10, 11].map((column) => sheet.tabs.get('AAPL')![1][column]);
-      const before = greeksExitAndFee();
+      row[12] = '=(K2-J2)*100'; // M: P/L
+      row[13] = '=M2/J2'; // N: ROI
+      return { trade, before: [...row] };
+    }
 
-      await updateTrade(trade.id, { notes: 'Adjusted' });
+    it('changes only the edited columns', async () => {
+      const { trade, before } = await createFilledTrade();
 
-      expect(greeksExitAndFee()).toEqual(before);
+      await updateTrade(trade.id, { notes: 'Adjusted', metrics: { maxRisk: 100 } });
+
+      const expected = [...before];
+      expected[15] = 'Adjusted'; // P: Notes
+      expect(sheet.tabs.get('AAPL')![1]).toEqual(expected);
+    });
+
+    it('changes only the campaign columns when linking and unlinking', async () => {
+      const { trade, before } = await createFilledTrade();
+      const campaign = await createCampaign({
+        ticker: 'AAPL',
+        type: 'pmcc',
+        status: 'active',
+        phase: 'leaps_open',
+        tradeIds: [],
+        startedAt: '2026-01-02',
+      });
+
+      await linkTradeToCampaign(trade.id, campaign.id, 'leaps');
+
+      const linked = [...before];
+      linked[16] = campaign.id; // Q: CampaignID
+      linked[17] = 'leaps'; // R: TradeRole
+      expect(sheet.tabs.get('AAPL')![1]).toEqual(linked);
+
+      await unlinkTradeFromCampaign(trade.id, campaign.id);
+
+      expect(sheet.tabs.get('AAPL')![1]).toEqual(before);
+    });
+
+    it('moves a closed trade to the new ticker with its data and campaign link', async () => {
+      const trade = await createTrade({ ...sampleTradeInput, fee: 0.68 });
+      const campaign = await createCampaign({
+        ticker: 'AAPL',
+        type: 'pmcc',
+        status: 'active',
+        phase: 'leaps_open',
+        tradeIds: [],
+        startedAt: '2026-01-02',
+      });
+      await linkTradeToCampaign(trade.id, campaign.id, 'leaps');
+      await closeTrade(trade.id, 3.5, 99.32);
+      const before = await getTrade(trade.id);
+
+      await updateTrade(trade.id, { ticker: 'TSLA', notes: 'Wrong ticker' });
+
+      expect(await getAllTrades()).toEqual([
+        { ...before, id: 'TSLA-2', ticker: 'TSLA', notes: 'Wrong ticker' },
+      ]);
+      expect((await getCampaignById(campaign.id))?.tradeIds).toEqual(['TSLA-2']);
+    });
+
+    it('moves an open trade onto the new tab formulas', async () => {
+      sheet = connectFakeSheets(['Template']);
+      sheet.tabs.get('Template')![1] = [...Array(12).fill(''), '=K2-J2', '=M2/J2'];
+      await createTrade({ ...sampleTradeInput, ticker: 'TSLA' });
+      const trade = await createTrade(sampleTradeInput);
+
+      await updateTrade(trade.id, { ticker: 'TSLA' });
+
+      expect(sheet.tabs.get('TSLA')![2].slice(12, 14)).toEqual(['=K3-J3', '=M3/J3']);
     });
   });
 
@@ -222,8 +286,7 @@ describe('Repository', () => {
       expect(sheet.tabs.get('AAPL')?.[1][10]).toBe('3.5'); // K: Exit
     });
 
-    // Known bug: the Exit column is written but never read back into the trade.
-    it.fails('returns the exit price of a closed trade', async () => {
+    it('returns the exit price of a closed trade', async () => {
       const trade = await createTrade(sampleTradeInput);
 
       await closeTrade(trade.id, 3.5, 100);
@@ -231,13 +294,65 @@ describe('Repository', () => {
       expect((await getTrade(trade.id))?.exitPrice).toBe(3.5);
     });
 
-    // Known bug: the sheet has no close date column, so the close date is lost.
-    it.fails('records when the trade was closed', async () => {
-      const trade = await createTrade(sampleTradeInput);
+    describe('close date', () => {
+      beforeEach(() => {
+        vi.useFakeTimers({ now: new Date(2026, 2, 31, 21, 30), toFake: ['Date'] });
+      });
 
-      await closeTrade(trade.id, 3.5, 100);
+      afterEach(() => {
+        vi.useRealTimers();
+      });
 
-      expect((await getTrade(trade.id))?.closedAt).toBeDefined();
+      it('records the local date the trade was closed', async () => {
+        const trade = await createTrade(sampleTradeInput);
+
+        await closeTrade(trade.id, 3.5, 100);
+
+        expect((await getTrade(trade.id))?.closedAt).toBe('03/31/26');
+        expect(sheet.tabs.get('AAPL')![0][18]).toBe('ClosedAt');
+      });
+
+      it('widens a tab that has no room for the column', async () => {
+        const trade = await createTrade(sampleTradeInput);
+        connectNarrowTab();
+
+        await closeTrade(trade.id, 3.5, 100);
+
+        expect((await getTrade(trade.id))?.closedAt).toBe('03/31/26');
+      });
+
+      it('leaves column S alone when it is already used for something else', async () => {
+        const trade = await createTrade(sampleTradeInput);
+        const rows = sheet.tabs.get('AAPL')!;
+        rows[1][18] = 'my own note';
+
+        await closeTrade(trade.id, 3.5, 100);
+
+        expect(rows[1][18]).toBe('my own note');
+        expect(rows[0][18]).toBeUndefined();
+        const closed = await getTrade(trade.id);
+        expect(closed?.status).toBe('closed');
+        expect(closed?.closedAt).toBeUndefined();
+      });
+
+      it('does not carry over to a new trade that reuses the row', async () => {
+        const trade = await createTrade(sampleTradeInput);
+        await closeTrade(trade.id, 3.5, 100);
+        await deleteTrade(trade.id);
+
+        const reused = await createTrade(sampleTradeInput);
+
+        expect(reused.id).toBe(trade.id);
+        expect((await getTrade(reused.id))?.closedAt).toBeUndefined();
+      });
+
+      /** Reconnect to the same rows in a sheet whose AAPL tab ends at column R */
+      function connectNarrowTab() {
+        const rows = sheet.tabs.get('AAPL')!;
+        sheet = connectFakeSheets(['AAPL']);
+        sheet.tabs.set('AAPL', rows);
+        sheet.columnCounts.set('AAPL', 18);
+      }
     });
   });
 

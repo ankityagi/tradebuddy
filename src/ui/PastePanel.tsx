@@ -101,6 +101,8 @@ export function PastePanel() {
   }, []);
 
   function getInferredRole(trade: ParsedTrade, index: number): Trade['tradeRole'] {
+    // Closing an existing position does not open a new campaign leg
+    if (trade.openClose === 'close') return undefined;
     const optionType = trade.type === 'call' ? 'call' : 'put';
     const side = sideOverrides[index] ?? inferSide(trade);
     let dte: number | undefined;
@@ -108,7 +110,7 @@ export function PastePanel() {
       const days = Math.ceil((new Date(trade.expiry).getTime() - Date.now()) / 86400000);
       dte = days > 0 ? days : 0;
     }
-    return inferTradeRole(optionType, side, dte);
+    return inferTradeRole(optionType, side, dte, getActiveCampaignForTrade(trade)?.type);
   }
 
   function getActiveCampaignForTrade(trade: ParsedTrade): Campaign | null {
@@ -204,6 +206,14 @@ export function PastePanel() {
             campaign.type === 'wheel' &&
             tradeRole === 'cc' &&
             (campaign.phase === 'assigned' || campaign.phase === 'selling_puts')
+          ) {
+            campaign.phase = 'selling_calls';
+          }
+          // Advance PMCC phase when the first short call is added
+          if (
+            campaign.type === 'pmcc' &&
+            tradeRole === 'short_call' &&
+            campaign.phase === 'leaps_open'
           ) {
             campaign.phase = 'selling_calls';
           }

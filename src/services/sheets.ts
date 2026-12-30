@@ -13,7 +13,12 @@ export const CAMPAIGNS_TAB = 'Campaigns';
 // Actual Trade Log columns from user's sheet:
 // A: Ticker, B: Type, C: Strike, D: Qty, E: Delta, F: IV, G: Opened,
 // H: Expiry, I: DTE, J: Premium ($), K: Exit, L: Fee, M: P/L, N: ROI,
-// O: Status, P: Notes, Q: CampaignID, R: TradeRole
+// O: Status, P: Notes, Q: CampaignID, R: TradeRole, S: ClosedAt
+//
+// ClosedAt is added to a tab the first time one of its trades is closed. Column S is only used
+// when its header is ClosedAt, so anything else a user keeps there is left alone.
+const CLOSED_AT_HEADER = 'ClosedAt';
+const CLOSED_AT_INDEX = 18;
 
 export interface SheetTrade {
   id: string; // Generated from row index
@@ -35,6 +40,7 @@ export interface SheetTrade {
   notes: string; // Column P (Notes)
   campaignId?: string; // Column Q (CampaignID — optional)
   tradeRole?: string; // Column R (TradeRole — optional)
+  closedAt?: string; // Column S (ClosedAt — optional)
 }
 
 // Campaigns tab columns:
@@ -85,7 +91,9 @@ async function sheetsRequest(endpoint: string, options: RequestInit = {}): Promi
 
 // Subset of the Sheets API spreadsheet resource used by this app
 interface SpreadsheetInfo {
-  sheets?: Array<{ properties: { sheetId: number; title: string } }>;
+  sheets?: Array<{
+    properties: { sheetId: number; title: string; gridProperties?: { columnCount?: number } };
+  }>;
 }
 
 // In-memory cache for spreadsheet metadata (tab list rarely changes)
@@ -133,6 +141,13 @@ export async function validateSheetAccess(sheetUrl: string): Promise<boolean> {
 export async function getSheetTabs(spreadsheetId: string): Promise<string[]> {
   const info = await getSpreadsheetInfo(spreadsheetId);
   return info.sheets?.map((s) => s.properties.title) || [];
+}
+
+// Whether a tab is wide enough to have a ClosedAt column (reading past the grid is an API error)
+async function hasClosedAtSpace(spreadsheetId: string, tabName: string): Promise<boolean> {
+  const info = await getSpreadsheetInfo(spreadsheetId);
+  const sheet = info.sheets?.find((s) => s.properties.title === tabName);
+  return (sheet?.properties.gridProperties?.columnCount ?? 0) > CLOSED_AT_INDEX;
 }
 
 // Get sheet ID by tab name (needed for duplication)
@@ -184,6 +199,8 @@ async function duplicateSheet(
       ],
     }),
   });
+  // Invalidate cache so the new tab is visible immediately
+  invalidateSpreadsheetInfoCache(spreadsheetId);
 }
 
 // Read data from a specific range
@@ -308,8 +325,10 @@ export async function getTradesForTicker(
     return [];
   }
 
-  // Read columns A through R (row 1 is header, data starts at row 2)
-  const rows = await readRange(spreadsheetId, `${ticker}!A2:R1000`);
+  // Read columns A through S, or R in a narrower tab (row 1 is header, data starts at row 2)
+  const lastColumn = (await hasClosedAtSpace(spreadsheetId, ticker)) ? 'S' : 'R';
+  const [header = [], ...rows] = await readRange(spreadsheetId, `${ticker}!A1:${lastColumn}1000`);
+  const hasClosedAt = header[CLOSED_AT_INDEX] === CLOSED_AT_HEADER;
 
   return (
     rows
@@ -341,6 +360,7 @@ export async function getTradesForTicker(
         notes: row[15] || '', // Column P: Notes
         campaignId: row[16] || undefined, // Column Q: CampaignID
         tradeRole: row[17] || undefined, // Column R: TradeRole
+        closedAt: (hasClosedAt && row[CLOSED_AT_INDEX]) || undefined, // Column S: ClosedAt
       }))
   );
 }
@@ -362,6 +382,11 @@ export async function getAllTrades(spreadsheetId: string): Promise<Map<string, S
   }
 
   return allTrades;
+}
+
+// Percentages are written as text like "35%", which Google Sheets never mistakes for a date
+function percentCell(value: number | null): string {
+  return value === null ? '' : `${value}%`;
 }
 
 // Add a new trade to a ticker tab
@@ -408,7 +433,7 @@ export async function addTrade(
       trade.strike, // C: Strike
       trade.qty, // D: Qty
       trade.delta, // E: Delta
-      trade.iv ?? '', // F: IV
+      percentCell(trade.iv), // F: IV
       trade.opened, // G: Opened
       trade.expiry, // H: Expiry
       trade.dte ?? '', // I: DTE
@@ -455,74 +480,108 @@ export async function addTrade(
   return id;
 }
 
-// Update an existing trade (find by row number from ID and update the row)
-export async function updateTrade(
-  spreadsheetId: string,
-  ticker: string,
-  trade: SheetTrade
-): Promise<void> {
-  // Guardrail: ID prefix must match the tab being written to
-  const idPrefix = trade.id.split('-')[0].toUpperCase();
-  if (idPrefix !== ticker.toUpperCase().trim()) {
-    throw new Error(
-      `Ticker mismatch: trade ID "${trade.id}" does not belong to tab "${ticker}". ` +
-        `Refusing to write to wrong tab.`
-    );
+// Get the tab and row a trade ID ("TICKER-rowNum") points to
+export function parseTradeId(tradeId: string): { tab: string; row: number } {
+  const match = tradeId.match(/^(.+)-(\d+)$/);
+  if (!match) {
+    throw new Error(`Invalid trade ID format: ${tradeId}`);
   }
-
-  // ID format is "TICKER-rowNum", extract row number
-  const rowMatch = trade.id.match(/-(\d+)$/);
-  if (!rowMatch) {
-    throw new Error(`Invalid trade ID format: ${trade.id}`);
-  }
-  const actualRow = parseInt(rowMatch[1]);
-
-  await writeRange(spreadsheetId, `${ticker}!A${actualRow}:R${actualRow}`, [
-    [
-      trade.ticker, // A: Ticker
-      trade.type, // B: Type
-      trade.strike, // C: Strike
-      trade.qty, // D: Qty
-      trade.delta, // E: Delta
-      trade.iv ?? '', // F: IV
-      trade.opened, // G: Opened
-      trade.expiry, // H: Expiry
-      trade.dte ?? '', // I: DTE
-      trade.premium ?? '', // J: Premium ($)
-      trade.exit ?? '', // K: Exit
-      trade.fee ?? '', // L: Fee
-      trade.pnl ?? '', // M: P/L
-      trade.roi ?? '', // N: ROI
-      trade.status, // O: Status
-      trade.notes, // P: Notes
-      trade.campaignId ?? '', // Q: CampaignID
-      trade.tradeRole ?? '', // R: TradeRole
-    ],
-  ]);
+  return { tab: match[1], row: parseInt(match[2]) };
 }
 
-// Close a trade (update Status, Exit, and P/L columns)
-export async function closeTrade(
-  spreadsheetId: string,
-  ticker: string,
-  tradeId: string,
-  exitPrice: number,
-  pnl: number
-): Promise<void> {
-  const trades = await getTradesForTicker(spreadsheetId, ticker);
-  const trade = trades.find((t) => t.id === tradeId);
-
-  if (!trade) {
-    throw new Error(`Trade ${tradeId} not found`);
+// Make sure a tab has a ClosedAt column. Returns false if column S holds something else.
+async function ensureClosedAtColumn(spreadsheetId: string, tab: string): Promise<boolean> {
+  if (!(await hasClosedAtSpace(spreadsheetId, tab))) {
+    await sheetsRequest(`/${spreadsheetId}:batchUpdate`, {
+      method: 'POST',
+      body: JSON.stringify({
+        requests: [
+          {
+            appendDimension: {
+              sheetId: await getSheetId(spreadsheetId, tab),
+              dimension: 'COLUMNS',
+              length: 1,
+            },
+          },
+        ],
+      }),
+    });
+    invalidateSpreadsheetInfoCache(spreadsheetId);
   }
 
-  await updateTrade(spreadsheetId, ticker, {
-    ...trade,
-    status: 'CLOSED',
-    exit: exitPrice,
-    pnl,
-    dte: 0,
-  });
+  const column = await readRange(spreadsheetId, `${tab}!S1:S1000`);
+  if (column[0]?.[0] === CLOSED_AT_HEADER) return true;
+  if (column.some((row) => row[0])) return false;
+
+  await writeRange(spreadsheetId, `${tab}!S1`, [[CLOSED_AT_HEADER]]);
+  return true;
+}
+
+// Update only the given columns of an existing trade. Every other cell, including P/L and ROI
+// formulas, is left as it is.
+export async function updateTrade(
+  spreadsheetId: string,
+  tradeId: string,
+  changes: Partial<Omit<SheetTrade, 'id'>>
+): Promise<void> {
+  const { tab, row } = parseTradeId(tradeId);
+
+  // The Sheets API skips null cells and clears cells set to an empty string
+  const cell = (key: keyof typeof changes) => (key in changes ? (changes[key] ?? '') : null);
+  const percent = (key: 'iv' | 'roi') =>
+    key in changes ? percentCell(changes[key] ?? null) : null;
+
+  await writeRange(spreadsheetId, `${tab}!A${row}:R${row}`, [
+    [
+      cell('ticker'), // A: Ticker
+      cell('type'), // B: Type
+      cell('strike'), // C: Strike
+      cell('qty'), // D: Qty
+      cell('delta'), // E: Delta
+      percent('iv'), // F: IV
+      cell('opened'), // G: Opened
+      cell('expiry'), // H: Expiry
+      cell('dte'), // I: DTE
+      cell('premium'), // J: Premium ($)
+      cell('exit'), // K: Exit
+      cell('fee'), // L: Fee
+      cell('pnl'), // M: P/L
+      percent('roi'), // N: ROI
+      cell('status'), // O: Status
+      cell('notes'), // P: Notes
+      cell('campaignId'), // Q: CampaignID
+      cell('tradeRole'), // R: TradeRole
+    ],
+  ]);
+
+  if (changes.closedAt) {
+    if (await ensureClosedAtColumn(spreadsheetId, tab)) {
+      await writeRange(spreadsheetId, `${tab}!S${row}`, [[changes.closedAt]]);
+    } else {
+      console.warn(`Close date not saved: column S of "${tab}" is already in use`);
+    }
+  }
+}
+
+// Clear a trade's row, which removes the trade
+export async function clearTrade(spreadsheetId: string, tradeId: string): Promise<void> {
+  const { tab, row } = parseTradeId(tradeId);
+  await writeRange(spreadsheetId, `${tab}!A${row}:L${row}`, [Array(12).fill('')]);
+}
+
+// Move a trade to another ticker's tab. Returns its new ID.
+export async function moveTrade(
+  spreadsheetId: string,
+  trade: SheetTrade,
+  newTicker: string
+): Promise<string> {
+  const newId = await addTrade(spreadsheetId, newTicker, { ...trade, ticker: newTicker });
+  // Open trades use the new tab's P/L and ROI formulas. A closed trade's figures are final.
+  if (trade.status.toLowerCase() !== 'open' && trade.pnl !== null) {
+    const { pnl, roi, closedAt } = trade;
+    await updateTrade(spreadsheetId, newId, { pnl, closedAt, ...(roi !== null && { roi }) });
+  }
+  return newId;
 }
 
 // Update Delta column (E) for a specific trade
