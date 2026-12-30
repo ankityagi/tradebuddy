@@ -96,6 +96,9 @@ function sheetTradeToTrade(sheetTrade: sheets.SheetTrade, ticker: string): Trade
     },
     createdAt: sheetTrade.opened,
     updatedAt: sheetTrade.opened,
+    exitPrice: sheetTrade.exit ?? undefined,
+    // A reused row can still hold the close date of the trade that was there before
+    closedAt: isOpen ? undefined : sheetTrade.closedAt,
     realizedPL: sheetTrade.pnl ?? undefined,
     fee: sheetTrade.fee ?? undefined,
     notes: sheetTrade.notes,
@@ -160,9 +163,9 @@ function tradeToSheetTrade(
     if (dte < 0) dte = 0;
   }
 
-  // Extract fees (commission + fees) from source.parsed if available
-  let fee: number | null = null;
-  if (trade.source?.parsed) {
+  // Use the recorded fee, or extract it (commission + fees) from source.parsed if available
+  let fee: number | null = trade.fee ?? null;
+  if (fee === null && trade.source?.parsed) {
     const commission =
       typeof trade.source.parsed.commission === 'number' ? trade.source.parsed.commission : 0;
     const fees = typeof trade.source.parsed.fees === 'number' ? trade.source.parsed.fees : 0;
@@ -181,7 +184,7 @@ function tradeToSheetTrade(
     expiry: expiryFormatted,
     dte,
     premium: trade.entryPrice ?? null,
-    exit: null, // Set when closing trade
+    exit: trade.exitPrice ?? null,
     fee,
     pnl: trade.realizedPL ?? null,
     roi: null, // Would need to be calculated
@@ -230,20 +233,19 @@ export async function createTrade(input: CreateTradeInput): Promise<Trade> {
 }
 
 /**
+ * Find a trade's sheet row by ID
+ */
+async function findSheetTrade(id: string): Promise<sheets.SheetTrade | undefined> {
+  const allTrades = await sheets.getAllTrades(getSpreadsheetId());
+  return [...allTrades.values()].flat().find((t) => t.id === id);
+}
+
+/**
  * Get a trade by ID
  */
 export async function getTrade(id: string): Promise<Trade | undefined> {
-  const spreadsheetId = getSpreadsheetId();
-  const allTrades = await sheets.getAllTrades(spreadsheetId);
-
-  for (const [ticker, trades] of allTrades) {
-    const found = trades.find((t) => t.id === id);
-    if (found) {
-      return sheetTradeToTrade(found, ticker);
-    }
-  }
-
-  return undefined;
+  const found = await findSheetTrade(id);
+  return found && sheetTradeToTrade(found, sheets.parseTradeId(id).tab);
 }
 
 /**
@@ -283,28 +285,39 @@ export async function getClosedTrades(): Promise<Trade[]> {
 }
 
 /**
- * Update a trade
+ * Update a trade. Only the sheet columns the update changes are written. Changing the ticker
+ * moves the trade to that ticker's tab, which gives it a new ID.
  */
 export async function updateTrade(id: string, updates: UpdateTradeInput): Promise<void> {
   const spreadsheetId = getSpreadsheetId();
-  const existing = await getTrade(id);
+  const row = await findSheetTrade(id);
 
-  if (!existing) {
+  if (!row) {
     throw new Error(`Trade ${id} not found`);
   }
 
-  const updated: Trade = {
-    ...existing,
-    ...updates,
-    updatedAt: now(),
-  };
+  const { tab } = sheets.parseTradeId(id);
+  const existing = sheetTradeToTrade(row, tab);
+  const before = tradeToSheetTrade(existing, row.ticker);
+  const after = tradeToSheetTrade({ ...existing, ...updates }, row.ticker);
+  const changes = Object.fromEntries(
+    Object.entries(after).filter(([key, value]) => value !== before[key as keyof typeof before])
+  ) as Partial<typeof after>;
 
-  const sheetTrade: sheets.SheetTrade = {
-    id,
-    ...tradeToSheetTrade(updated, existing.ticker),
-  };
-
-  await sheets.updateTrade(spreadsheetId, existing.ticker, sheetTrade);
+  const newTicker = updates.ticker?.trim().toUpperCase();
+  if (newTicker && newTicker !== tab.toUpperCase()) {
+    // Copy first and clear last, so a failure part way never loses the trade
+    const newId = await sheets.moveTrade(spreadsheetId, { ...row, ...changes }, newTicker);
+    for (const campaign of await getCampaigns()) {
+      if (campaign.tradeIds.includes(id)) {
+        const tradeIds = campaign.tradeIds.map((tradeId) => (tradeId === id ? newId : tradeId));
+        await updateCampaign({ ...campaign, tradeIds });
+      }
+    }
+    await sheets.clearTrade(spreadsheetId, id);
+  } else if (Object.keys(changes).length > 0) {
+    await sheets.updateTrade(spreadsheetId, id, changes);
+  }
 }
 
 /**
@@ -313,36 +326,33 @@ export async function updateTrade(id: string, updates: UpdateTradeInput): Promis
 export async function deleteTrade(id: string): Promise<void> {
   // For now, we'll mark the trade as deleted by clearing its data
   // A full implementation would remove the row from the sheet
-  const spreadsheetId = getSpreadsheetId();
-  const existing = await getTrade(id);
-
-  if (!existing) {
+  if (!(await findSheetTrade(id))) {
     throw new Error(`Trade ${id} not found`);
   }
 
-  // Extract row number from ID (format: "TICKER-rowNum")
-  const rowMatch = id.match(/-(\d+)$/);
-  if (rowMatch) {
-    const actualRow = parseInt(rowMatch[1]);
-    // Clear the row to mark as deleted
-    await sheets.writeRange(spreadsheetId, `${existing.ticker}!A${actualRow}:L${actualRow}`, [
-      ['', '', '', '', '', '', '', '', '', '', '', ''],
-    ]);
-  }
+  await sheets.clearTrade(getSpreadsheetId(), id);
 }
 
 /**
- * Close a trade with realized P/L
+ * Close a trade with realized P/L, dated today
  */
 export async function closeTrade(id: string, exitPrice: number, realizedPL: number): Promise<void> {
-  const spreadsheetId = getSpreadsheetId();
-  const existing = await getTrade(id);
-
-  if (!existing) {
+  if (!(await findSheetTrade(id))) {
     throw new Error(`Trade ${id} not found`);
   }
 
-  await sheets.closeTrade(spreadsheetId, existing.ticker, id, exitPrice, realizedPL);
+  // Local date, so closing in the evening does not record tomorrow
+  const today = new Date();
+  const month = String(today.getMonth() + 1).padStart(2, '0');
+  const day = String(today.getDate()).padStart(2, '0');
+
+  await sheets.updateTrade(getSpreadsheetId(), id, {
+    status: 'CLOSED',
+    exit: exitPrice,
+    pnl: realizedPL,
+    dte: 0,
+    closedAt: formatDateForSheet(`${today.getFullYear()}-${month}-${day}`),
+  });
 }
 
 /**
