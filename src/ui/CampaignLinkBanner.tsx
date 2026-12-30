@@ -1,6 +1,11 @@
 import React from 'react';
 import type { Campaign, Trade } from '../domain/types';
-import { phaseLabel, campaignPremiumCollected, wheelACB } from '../domain/campaigns';
+import {
+  phaseLabel,
+  campaignPremiumCollected,
+  isRoleCompatibleWithCampaign,
+  wheelACB,
+} from '../domain/campaigns';
 
 export type CampaignDecision =
   | { action: 'link'; campaignId: string; role: NonNullable<Trade['tradeRole']> }
@@ -115,19 +120,6 @@ export function CampaignLinkBanner({
       </div>
     </div>
   );
-}
-
-function isRoleCompatibleWithCampaign(role: Trade['tradeRole'], campaign: Campaign): boolean {
-  if (campaign.type === 'wheel') {
-    if (role === 'csp') return campaign.phase === 'selling_puts';
-    if (role === 'cc') return campaign.phase === 'assigned' || campaign.phase === 'selling_calls';
-    if (role === 'roll') return true;
-  }
-  if (campaign.type === 'pmcc') {
-    if (role === 'short_call') return campaign.phase === 'selling_calls';
-    if (role === 'roll') return true;
-  }
-  return false;
 }
 
 function roleName(role: Trade['tradeRole']): string {

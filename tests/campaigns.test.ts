@@ -3,6 +3,7 @@ import {
   campaignContracts,
   campaignPremiumCollected,
   inferTradeRole,
+  isRoleCompatibleWithCampaign,
   pmccACB,
   wheelACB,
 } from '../src/domain/campaigns';
@@ -152,9 +153,7 @@ describe('pmccACB', () => {
     expect(pmccACB(wheel, [])).toBeNull();
   });
 
-  // Known bug: rolls count toward campaignPremiumCollected but not toward the PMCC basis, so the
-  // two figures shown on the PMCC card disagree.
-  it.fails('includes net roll credits', () => {
+  it('includes net roll credits', () => {
     const trades = [trade(pmcc, 'leaps', 45), trade(pmcc, 'short_call', 3), trade(pmcc, 'roll', 1)];
 
     expect(campaignPremiumCollected(pmcc, trades)).toBeCloseTo(400);
@@ -181,9 +180,29 @@ describe('inferTradeRole', () => {
     expect(inferTradeRole('call', 'buy', 400)).toBe('leaps');
   });
 
-  // Known bug: a call that was bought is labelled as a short call, so linking it to a PMCC
-  // campaign counts its cost as premium collected.
-  it.fails('does not label a bought call as a short call', () => {
-    expect(inferTradeRole('call', 'buy', 30)).not.toBe('short_call');
+  it('does not label a bought call as a short call', () => {
+    expect(inferTradeRole('call', 'buy', 30)).toBeUndefined();
+  });
+
+  it('labels a call sold against a PMCC as a short call', () => {
+    expect(inferTradeRole('call', 'sell', 30, 'pmcc')).toBe('short_call');
+    expect(inferTradeRole('call', 'sell', 30, 'wheel')).toBe('cc');
+  });
+});
+
+describe('isRoleCompatibleWithCampaign', () => {
+  it('accepts short calls in a PMCC from the first one until it closes', () => {
+    const accepts = (phase: Campaign['phase']) =>
+      isRoleCompatibleWithCampaign('short_call', { ...pmcc, phase });
+
+    expect(accepts('leaps_open')).toBe(true);
+    expect(accepts('selling_calls')).toBe(true);
+    expect(accepts('closed')).toBe(false);
+  });
+
+  it('keeps Wheel and PMCC roles apart', () => {
+    expect(isRoleCompatibleWithCampaign('cc', wheel)).toBe(true);
+    expect(isRoleCompatibleWithCampaign('cc', pmcc)).toBe(false);
+    expect(isRoleCompatibleWithCampaign('short_call', wheel)).toBe(false);
   });
 });
