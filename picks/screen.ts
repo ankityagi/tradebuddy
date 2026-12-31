@@ -1,6 +1,6 @@
 import type { GetJson } from './http.ts';
 import { scoreStock, SETTINGS, type Score } from './score.ts';
-import { alphaVantage, finnhub, sec, type Metrics } from './sources.ts';
+import { alphaVantage, finnhub, sec, type Listing, type Metrics } from './sources.ts';
 import { addDays } from './trades.ts';
 import { tradier, type DailyBar } from './tradier.ts';
 
@@ -58,7 +58,8 @@ export function clients(get: { slow: GetJson; plain: GetJson }, env: NodeJS.Proc
 
 export interface ScreenOptions {
   today: string;
-  /** How many of the SEC's listed companies to look at, and where to start. */
+  companies: Listing[];
+  /** Which part of the company list to look at. */
   offset: number;
   limit: number;
   /** Symbols to skip: already listed, sitting out, or in a wash-sale window. */
@@ -97,7 +98,7 @@ export async function screen(api: Clients, options: ScreenOptions) {
   };
 
   const skip = new Set(options.exclude);
-  const listings = (await api.sec.listings())
+  const listings = options.companies
     .slice(options.offset, options.offset + options.limit)
     .filter((l) => !skip.has(l.symbol));
 

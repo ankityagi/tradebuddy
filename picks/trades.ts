@@ -41,9 +41,9 @@ export interface Trade {
 const mid = (o: OptionQuote) => (o.bid + o.ask) / 2;
 const cents = (value: number) => Math.round(value * 100) / 100;
 
-/** A contract can be traded if it has a bid, open interest and a bid-ask gap of 10% or less. */
+/** A contract can be traded if it has a recent quote, a bid, open interest and a bid-ask gap of 10% or less. */
 export const tradable = (o: OptionQuote) =>
-  o.bid > 0 && o.openInterest >= 100 && (o.ask - o.bid) / mid(o) <= 0.1;
+  !o.stale && o.bid > 0 && o.openInterest >= 100 && (o.ask - o.bid) / mid(o) <= 0.1;
 
 /** Annual volatility of daily closes, as a fraction. */
 export function realizedVolatility(bars: DailyBar[], days = 30): number | null {

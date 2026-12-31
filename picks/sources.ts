@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import { DataError, type GetJson } from './http.ts';
 
 type Row = Record<string, unknown>;
@@ -119,26 +120,29 @@ export function alphaVantage(get: GetJson, key: string) {
 }
 
 export interface Listing {
-  cik: string;
   symbol: string;
   name: string;
+}
+
+/**
+ * The SEC refuses automated downloads of its own ticker file from the cloud, so the S&P 500 and the
+ * SEC's company numbers are kept in `data/`. See the README for how to refresh them.
+ */
+const load = (name: string) =>
+  JSON.parse(readFileSync(new URL(`./data/${name}.json`, import.meta.url), 'utf8'));
+
+/** Every S&P 500 company, one share class each. */
+export const sp500 = (): Listing[] => load('sp500');
+
+/** Finds the SEC's number for any US-listed symbol, or null. */
+export function cikFor(symbol: string): string | null {
+  const cik = (load('ciks') as Record<string, number>)[symbol.replace(/[-/]/, '.')];
+  return cik ? String(cik).padStart(10, '0') : null;
 }
 
 export function sec(get: GetJson, userAgent = 'tradebuddy-picks') {
   const headers = { 'User-Agent': userAgent };
   return {
-    /** One listing per company, in the order of the SEC's file. */
-    listings: async (): Promise<Listing[]> => {
-      const body = (await get('https://www.sec.gov/files/company_tickers.json', {}, headers)) as {
-        [index: string]: { cik_str: number; ticker: string; title: string };
-      };
-      const seen = new Map<string, Listing>();
-      for (const row of Object.values(body)) {
-        const cik = String(row.cik_str).padStart(10, '0');
-        if (!seen.has(cik)) seen.set(cik, { cik, symbol: row.ticker, name: row.title });
-      }
-      return [...seen.values()];
-    },
     /** Values of one reported item from annual reports, newest first. */
     annual: async (cik: string, concept: string) => {
       const body = (await get(

@@ -8,7 +8,7 @@ import {
   type ScoreInput,
 } from '../../picks/score.ts';
 import { screen, sectorFund, sectorLead, type Clients } from '../../picks/screen.ts';
-import { alphaVantage, annualValues, parseMetrics } from '../../picks/sources.ts';
+import { alphaVantage, annualValues, cikFor, parseMetrics, sp500 } from '../../picks/sources.ts';
 import {
   addDays,
   buildTrade,
@@ -63,6 +63,29 @@ describe('sources', () => {
     expect(
       parseChain({ options: { option: [row, { ...row, greeks: null }] } })[1].delta
     ).toBeNull();
+  });
+
+  it('marks old quotes and empty Greeks', () => {
+    const now = Date.parse('2026-12-31T19:00:00Z');
+    const row = (age: number, delta: number) => ({
+      bid_date: now - age,
+      ask_date: now,
+      greeks: { delta, updated_at: '2026-12-31 18:59:58' },
+    });
+    const chain = parseChain({ options: { option: [row(0, 0.5), row(7_200_000, 0)] } });
+    expect(chain.map((o) => o.stale)).toEqual([false, true]);
+    expect(chain.map((o) => o.delta)).toEqual([0.5, null]);
+    expect(chain[0].greeksAsOf).toBe('2026-12-31 18:59:58');
+  });
+
+  it('knows the S&P 500 and the SEC number of every company in it', () => {
+    const symbols = sp500().map((c) => c.symbol);
+    expect(symbols.length).toBeGreaterThan(480);
+    expect(new Set(symbols.map(cikFor)).size).toBe(symbols.length);
+    expect(symbols.every(cikFor)).toBe(true);
+    expect(cikFor('AAPL')).toBe('0000320193');
+    expect(cikFor('BRK-B')).toBe(cikFor('BRK.B'));
+    expect(cikFor('NOTREAL')).toBeNull();
   });
 
   it('treats absent ratios as missing, not zero', () => {
@@ -177,9 +200,7 @@ describe('screen', () => {
   });
 
   it('drops small and foreign companies and survives a failed lookup', async () => {
-    const listing = (symbol: string) => ({ cik: symbol, symbol, name: symbol });
     const api = {
-      sec: { listings: async () => ['BIG', 'SMALL', 'ABROAD', 'BROKEN', 'SKIP'].map(listing) },
       finnhub: {
         metrics: async (symbol: string) => {
           if (symbol === 'BROKEN') throw new Error('down');
@@ -198,6 +219,10 @@ describe('screen', () => {
     } as unknown as Clients;
     const result = await screen(api, {
       today: TODAY,
+      companies: ['BIG', 'SMALL', 'ABROAD', 'BROKEN', 'SKIP'].map((symbol) => ({
+        symbol,
+        name: symbol,
+      })),
       offset: 0,
       limit: 10,
       exclude: ['SKIP'],
@@ -283,6 +308,8 @@ describe('trades', () => {
     openInterest: 1000,
     delta,
     iv: 0.4,
+    greeksAsOf: null,
+    stale: false,
   });
   const chain = [
     quote('put', 95, 37, -0.28, 2.5),
@@ -345,6 +372,7 @@ describe('trades', () => {
       buildTrade('long put', [{ ...quote('put', 100, 100, -0.6, 8), ...change }], TODAY, limits);
     expect(only({})).toMatchObject({ structure: 'long put', exitBy: addDays(TODAY, 93) });
     expect(only({ openInterest: 5 })).toHaveProperty('none');
+    expect(only({ stale: true })).toHaveProperty('none');
     expect(only({ bid: 6 })).toHaveProperty('none');
     expect(only({ delta: -0.1 })).toHaveProperty('none');
   });

@@ -19,12 +19,12 @@ Needs Node 22.21 or later. There is nothing to install.
 
 ## Data sources
 
-| Source                         | Used for                            | Key                                                       |
-| ------------------------------ | ----------------------------------- | --------------------------------------------------------- |
-| SEC                            | Financials, filings, company list   | None. Set `SEC_USER_AGENT` if the SEC refuses the default |
-| Finnhub (free)                 | Ratios, news, peers, earnings dates | `FINNHUB_API_KEY`, or a network secret in the cloud       |
-| Alpha Vantage (free, 25 a day) | Estimates, call transcripts         | `ALPHAVANTAGE_API_KEY`                                    |
-| Tradier                        | Prices, history, options and Greeks | `TRADIER_TOKEN`, or a network secret in the cloud         |
+| Source                         | Used for                            | Key                                                 |
+| ------------------------------ | ----------------------------------- | --------------------------------------------------- |
+| SEC (`data.sec.gov`)           | Financials, filings                 | None                                                |
+| Finnhub (free)                 | Ratios, news, peers, earnings dates | `FINNHUB_API_KEY`, or a network secret in the cloud |
+| Alpha Vantage (free, 25 a day) | Estimates, call transcripts         | `ALPHAVANTAGE_API_KEY`                              |
+| Tradier                        | Prices, history, options and Greeks | `TRADIER_TOKEN`, or a network secret in the cloud   |
 
 A Tradier token can also place trades. `http.ts` is the only file that reaches the network. It sends
 GET requests only, and only to Tradier's `/v1/markets/` paths, so this code cannot place an order.
@@ -35,7 +35,11 @@ never be committed.
 
 ## Known limits
 
-- The screen follows the order of the SEC's company list, which is roughly by market value.
+- The screen covers the S&P 500 list in `data/sp500.json`. It is a saved copy from the MIT-licensed
+  `pytickersymbols` 1.17.10 package, so refresh it a few times a year. `data/ciks.json` holds the
+  SEC's company numbers, from the MIT-licensed `edgartools` 6.8.0 package. The SEC refused downloads
+  of its own file from the cloud.
+- Tradier updates Greeks about once an hour, so they can lag a fast move.
 - Whether guidance was raised is read from the earnings release, so the screen always lists it as
   missing. That costs up to 10 points until the job adds it.
 - Volatility is called high or low by comparing implied with recent actual movement, until enough

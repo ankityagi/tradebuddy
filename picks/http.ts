@@ -6,7 +6,6 @@ const ALLOWED: Record<string, RegExp> = {
   'api.tradier.com': /^\/v1\/markets\//,
   'finnhub.io': /^\/api\/v1\//,
   'www.alphavantage.co': /^\/query$/,
-  'www.sec.gov': /^\/files\/company_tickers\.json$/,
   'data.sec.gov': /^\/(submissions|api\/xbrl)\//,
 };
 

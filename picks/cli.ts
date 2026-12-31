@@ -8,14 +8,15 @@
  */
 import { readFileSync } from 'node:fs';
 import { getJson, paced } from './http.ts';
+import { cikFor, sp500 } from './sources.ts';
 import { clients, screen, type Clients } from './screen.ts';
 import {
   addDays,
   buildTrade,
   daysBetween,
   realizedVolatility,
-  volatilityLevel,
   tradable,
+  volatilityLevel,
   type Limits,
 } from './trades.ts';
 import type { OptionQuote } from './tradier.ts';
@@ -61,6 +62,11 @@ async function optionsView(api: Clients, symbol: string) {
       realizedVolatility: realized,
       volatility: implied && realized ? volatilityLevel(implied, realized) : null,
       tradableContracts: chain.filter(tradable).length,
+      greeksAsOf:
+        chain
+          .map((o) => o.greeksAsOf ?? '')
+          .sort()
+          .pop() || null,
       contracts: chain.length,
     },
   };
@@ -76,7 +82,10 @@ async function check(api: Clients) {
     }
   };
   return {
-    sec: await test(async () => `ok, ${(await api.sec.listings()).length} companies`),
+    sec: await test(async () => {
+      const filings = await api.sec.filings(cikFor('AAPL')!, ['10-K']);
+      return filings.length ? 'ok' : 'FAILED: no filings returned';
+    }),
     finnhub: await test(async () => {
       const m = await api.finnhub.metrics('AAPL');
       return m.marketCapMillions ? 'ok' : 'FAILED: no ratios returned';
@@ -100,8 +109,8 @@ async function check(api: Clients) {
 }
 
 async function research(api: Clients, symbol: string) {
-  const listing = (await api.sec.listings()).find((l) => l.symbol === symbol);
-  if (!listing) throw new Error(`${symbol} is not in the SEC's list`);
+  const cik = cikFor(symbol);
+  if (!cik) throw new Error(`${symbol} is not in the SEC's list`);
   const missing: string[] = [];
   const attempt = async <T>(what: string, call: () => Promise<T>): Promise<T | null> => {
     try {
@@ -115,7 +124,7 @@ async function research(api: Clients, symbol: string) {
     // Companies report the same item under different names; take the one with the newest year.
     const found = [];
     for (const concept of concepts) {
-      const values = await api.sec.annual(listing.cik, concept).catch(() => []);
+      const values = await api.sec.annual(cik, concept).catch(() => []);
       if (values.length) found.push(values);
     }
     found.sort((a, b) => b[0].end.localeCompare(a[0].end));
@@ -125,7 +134,6 @@ async function research(api: Clients, symbol: string) {
   const { finnhub } = api;
   return {
     symbol,
-    name: listing.name,
     asOf: today,
     financials: {
       revenue: await annual('revenue', [
@@ -155,9 +163,9 @@ async function research(api: Clients, symbol: string) {
       finnhub.nextEarnings(symbol, today, addDays(today, 100))
     ),
     filings: await attempt('filings', () =>
-      api.sec.filings(listing.cik, ['8-K', 'DEF 14A', '10-K', '10-Q'], 40)
+      api.sec.filings(cik, ['8-K', 'DEF 14A', '10-K', '10-Q'], 40)
     ),
-    insiderFilings: await attempt('insider filings', () => api.sec.filings(listing.cik, ['4'], 20)),
+    insiderFilings: await attempt('insider filings', () => api.sec.filings(cik, ['4'], 20)),
     options: await attempt('options', async () => (await optionsView(api, symbol)).summary),
     missing,
   };
@@ -196,6 +204,7 @@ try {
     print(
       await screen(api, {
         today,
+        companies: sp500(),
         offset: Number(option('offset', '0')),
         limit: Number(option('limit', '300')),
         shortlist: Number(option('shortlist', '8')),
