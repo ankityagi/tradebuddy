@@ -10,7 +10,8 @@
     "lint": "eslint . --ext .ts,.tsx && prettier -c .",
     "format": "prettier -w .",
     "test": "vitest run",
-    "test:watch": "vitest"
+    "test:watch": "vitest",
+    "picks": "NODE_USE_ENV_PROXY=1 node --disable-warning=ExperimentalWarning picks/cli.ts"
   },
   "devDependencies": {
     "@testing-library/react": "^14.3.1",

@@ -9,9 +9,10 @@
     "resolveJsonModule": true,
     "isolatedModules": true,
     "noEmit": true,
+    "allowImportingTsExtensions": true,
     "jsx": "react-jsx",
     "strict": true,
     "baseUrl": "."
   },
-  "include": ["src", "tests", "index.html"]
+  "include": ["src", "tests", "picks", "index.html"]
 }
