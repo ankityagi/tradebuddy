@@ -141,4 +141,20 @@ it passes the must-pass rules.
 For each verdict that has reached 30, 90 or 180 days, add `d30`, `d90` or `d180` to `results`, each
 with `stock` and `market`: the percentage change since the verdict, as 4.2.
 
-**`runs`**, one record per run: `date` (the day it ran), `offset`, `screened`, `added`, and `problems`.
+**`runs`**, one record per run: `date` (the day it ran), `offset`, `screened`, `added`, `problems` and `alerts` (section 8).
+
+## 8. Alerts
+
+Check every verdict from the last 180 days that suggested a stock or an options trade, and the newest
+verdict for each other stock researched in the last 90 days. Use today's prices and the news since
+the last run. Alert the owner when:
+
+- the price reached the entry price, or a price named in `changeMind`
+- an options trade has lost half of what it cost, or its exit date is within a week
+- the stock moved 10% or more in a day
+- news breaks the case, confirmed by two sources
+- a new verdict differs from the last one for the same stock
+
+Put each alert in the closing message, right after today's results, in one sentence with the price
+and what to consider. Send each alert once: check `alerts` in the earlier run records, and save
+today's there as a list of `symbol`, `kind` and `text`. With nothing to report, leave alerts out.
