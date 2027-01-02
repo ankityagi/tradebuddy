@@ -1,4 +1,5 @@
 import { readFileSync } from 'node:fs';
+import { addDays } from './dates.ts';
 import { DataError, type GetJson } from './http.ts';
 
 type Row = Record<string, unknown>;
@@ -8,13 +9,18 @@ const num = (value: unknown): number | null => {
   return Number.isFinite(parsed) ? parsed : null;
 };
 
-/** Yearly ratios and prices from Finnhub's basic financials. Percentages are in percent. */
+/** Yearly ratios and prices from Finnhub's basic financials. Growth and margin are in percent. */
 export interface Metrics {
   marketCapMillions: number | null;
   high52: number | null;
   revenueGrowth: number | null;
   operatingMargin: number | null;
-  freeCashFlowPerShare: number | null;
+  /**
+   * Positive when the business makes free cash. Only the sign is used: Finnhub's own cash flow per
+   * share can be negative for companies that make plenty.
+   */
+  freeCashFlow: number | null;
+  /** A ratio, so 0.7 means debt is 70% of equity. */
   debtToEquity: number | null;
   pe: number | null;
   peHistory: number[];
@@ -30,14 +36,24 @@ export function parseMetrics(body: unknown): Metrics {
     high52: num(metric['52WeekHigh']),
     revenueGrowth: num(metric.revenueGrowthTTMYoy),
     operatingMargin: num(metric.operatingMarginTTM),
-    freeCashFlowPerShare: num(metric.cashFlowPerShareTTM),
+    freeCashFlow: num(metric.pfcfShareTTM),
     debtToEquity: num(metric['totalDebt/totalEquityQuarterly']),
     pe: num(metric.peTTM),
     peHistory: (series?.annual?.pe ?? [])
-      .slice(0, 5)
       .map((p) => num(p.v))
-      .filter((v): v is number => v !== null && v > 0),
+      .filter((v): v is number => v !== null && v > 0)
+      .slice(0, 5),
   };
+}
+
+/** Splits a date range into slices of up to `days` days that do not overlap. */
+export function dateSlices(from: string, to: string, days: number): [string, string][] {
+  const slices: [string, string][] = [];
+  for (let start = from; start <= to; start = addDays(start, days)) {
+    const end = addDays(start, days - 1);
+    slices.push([start, end < to ? end : to]);
+  }
+  return slices;
 }
 
 export function finnhub(get: GetJson, key?: string) {
@@ -60,13 +76,28 @@ export function finnhub(get: GetJson, key?: string) {
       ((await get(`${base}/stock/peers`, { symbol }, headers)) as string[]).filter(
         (peer) => peer !== symbol
       ),
-    news: async (symbol: string, from: string, to: string) =>
-      ((await get(`${base}/company-news`, { symbol, from, to }, headers)) as Row[]).map((n) => ({
-        date: new Date(Number(n.datetime) * 1000).toISOString().slice(0, 10),
-        headline: String(n.headline),
-        source: String(n.source),
-        url: String(n.url),
-      })),
+    /**
+     * Finnhub returns only the newest 250 or so items per request, so a busy company needs the
+     * window in short slices. Newest first.
+     */
+    news: async (symbol: string, from: string, to: string) => {
+      const found = new Map<
+        string,
+        { date: string; headline: string; source: string; url: string }
+      >();
+      for (const [start, end] of dateSlices(from, to, 5)) {
+        const params = { symbol, from: start, to: end };
+        for (const n of (await get(`${base}/company-news`, params, headers)) as Row[]) {
+          found.set(String(n.url), {
+            date: new Date(Number(n.datetime) * 1000).toISOString().slice(0, 10),
+            headline: String(n.headline),
+            source: String(n.source),
+            url: String(n.url),
+          });
+        }
+      }
+      return [...found.values()].sort((a, b) => b.date.localeCompare(a.date));
+    },
     /** The next report date in the window, or null if none is listed. */
     nextEarnings: async (symbol: string, from: string, to: string) => {
       const body = (await get(`${base}/calendar/earnings`, { symbol, from, to }, headers)) as {
@@ -140,17 +171,43 @@ export function cikFor(symbol: string): string | null {
   return cik ? String(cik).padStart(10, '0') : null;
 }
 
+/** The names companies use in their filings for the two halves of free cash flow. */
+export const CASH_FLOW = {
+  operating: ['NetCashProvidedByUsedInOperatingActivities'],
+  spending: ['PaymentsToAcquirePropertyPlantAndEquipment', 'PaymentsToAcquireProductiveAssets'],
+};
+
+type Year = { end: string; value: number };
+
+/** Operating cash flow minus capital spending for the newest year that reports both. */
+export function freeCashFlow(operating: Year[], spending: Year[]): number | null {
+  for (const year of operating) {
+    const spent = spending.find((s) => s.end === year.end);
+    if (spent) return year.value - spent.value;
+  }
+  return null;
+}
+
 export function sec(get: GetJson, userAgent = 'tradebuddy-picks') {
   const headers = { 'User-Agent': userAgent };
   return {
     /** Values of one reported item from annual reports, newest first. */
-    annual: async (cik: string, concept: string) => {
+    annual: async (cik: string, concept: string): Promise<Year[]> => {
       const body = (await get(
         `https://data.sec.gov/api/xbrl/companyconcept/CIK${cik}/us-gaap/${concept}.json`,
         {},
         headers
       )) as { units?: Record<string, Row[]> };
       return annualValues(Object.values(body.units ?? {})[0] ?? []);
+    },
+    /** The same item under any of several names; takes the name with the newest year. */
+    async annualAny(cik: string, concepts: string[]): Promise<Year[]> {
+      const found: Year[][] = [];
+      for (const concept of concepts) {
+        const values = await this.annual(cik, concept).catch(() => []);
+        if (values.length) found.push(values);
+      }
+      return found.sort((a, b) => b[0].end.localeCompare(a[0].end))[0] ?? [];
     },
     /** Recent filings of the given forms, newest first, with links. */
     filings: async (cik: string, forms: string[], limit = 12) => {

@@ -7,13 +7,12 @@
  *   npm run picks -- decide judged.json
  */
 import { readFileSync } from 'node:fs';
+import { addDays, daysBetween } from './dates.ts';
 import { getJson, paced } from './http.ts';
-import { cikFor, sp500 } from './sources.ts';
+import { CASH_FLOW, cikFor, sp500 } from './sources.ts';
 import { clients, screen, type Clients } from './screen.ts';
 import {
-  addDays,
   buildTrade,
-  daysBetween,
   realizedVolatility,
   tradable,
   volatilityLevel,
@@ -121,15 +120,9 @@ async function research(api: Clients, symbol: string) {
     }
   };
   const annual = async (label: string, concepts: string[]) => {
-    // Companies report the same item under different names; take the one with the newest year.
-    const found = [];
-    for (const concept of concepts) {
-      const values = await api.sec.annual(cik, concept).catch(() => []);
-      if (values.length) found.push(values);
-    }
-    found.sort((a, b) => b[0].end.localeCompare(a[0].end));
-    if (!found.length) missing.push(`${label}: not reported under a known name`);
-    return found[0] ?? null;
+    const values = await api.sec.annualAny(cik, concepts);
+    if (!values.length) missing.push(`${label}: not reported under a known name`);
+    return values.length ? values : null;
   };
   const { finnhub } = api;
   return {
@@ -144,13 +137,8 @@ async function research(api: Clients, symbol: string) {
       ]),
       operatingIncome: await annual('operating income', ['OperatingIncomeLoss']),
       netIncome: await annual('net income', ['NetIncomeLoss']),
-      operatingCashFlow: await annual('operating cash flow', [
-        'NetCashProvidedByUsedInOperatingActivities',
-      ]),
-      capitalSpending: await annual('capital spending', [
-        'PaymentsToAcquirePropertyPlantAndEquipment',
-        'PaymentsToAcquireProductiveAssets',
-      ]),
+      operatingCashFlow: await annual('operating cash flow', CASH_FLOW.operating),
+      capitalSpending: await annual('capital spending', CASH_FLOW.spending),
       longTermDebt: await annual('long-term debt', ['LongTermDebt', 'LongTermDebtNoncurrent']),
       dilutedShares: await annual('share count', [
         'WeightedAverageNumberOfDilutedSharesOutstanding',

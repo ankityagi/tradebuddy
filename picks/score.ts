@@ -72,7 +72,7 @@ export function scoreStock(input: ScoreInput, today: string): Score {
   const quality =
     points('revenue growth', m.revenueGrowth, (v) => ramp(v, 0, 20, 10)) +
     points('operating margin', m.operatingMargin, (v) => ramp(v, 0, 25, 8)) +
-    points('free cash flow', m.freeCashFlowPerShare, (v) => (v > 0 ? 6 : 0)) +
+    points('free cash flow', m.freeCashFlow, (v) => (v > 0 ? 6 : 0)) +
     points('debt', m.debtToEquity, (v) => ramp(v, 2, 0.5, 6));
 
   const change = input.estimates && estimateChange(input.estimates, today);

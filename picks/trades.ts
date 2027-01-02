@@ -1,11 +1,6 @@
+import { addDays, daysBetween } from './dates.ts';
 import type { DailyBar, OptionQuote } from './tradier.ts';
 import type { Structure } from './verdict.ts';
-
-const DAY = 86_400_000;
-export const daysBetween = (from: string, to: string) =>
-  Math.round((Date.parse(to) - Date.parse(from)) / DAY);
-export const addDays = (date: string, days: number) =>
-  new Date(Date.parse(date) + days * DAY).toISOString().slice(0, 10);
 
 /** Limits that belong to the person trading. They are passed in on each run, never stored here. */
 export interface Limits {

@@ -1,7 +1,16 @@
 import type { GetJson } from './http.ts';
 import { scoreStock, SETTINGS, type Score } from './score.ts';
-import { alphaVantage, finnhub, sec, type Listing, type Metrics } from './sources.ts';
-import { addDays } from './trades.ts';
+import {
+  alphaVantage,
+  CASH_FLOW,
+  cikFor,
+  finnhub,
+  freeCashFlow,
+  sec,
+  type Listing,
+  type Metrics,
+} from './sources.ts';
+import { addDays } from './dates.ts';
 import { tradier, type DailyBar } from './tradier.ts';
 
 /** Sector funds, matched on words in Finnhub's industry names. The first match wins. */
@@ -139,7 +148,15 @@ export async function screen(api: Clients, options: ScreenOptions) {
       if (pe && pe > 0) peerPes.push(pe);
     }
 
-    const { metrics } = stock;
+    // Filings are the better source, but cost several requests, so only the shortlist gets them.
+    const cik = cikFor(stock.symbol);
+    const filed =
+      cik &&
+      freeCashFlow(
+        await api.sec.annualAny(cik, CASH_FLOW.operating),
+        await api.sec.annualAny(cik, CASH_FLOW.spending)
+      );
+    const metrics = { ...stock.metrics, freeCashFlow: filed || stock.metrics.freeCashFlow };
     const onSale =
       price !== null &&
       metrics.high52 !== null &&

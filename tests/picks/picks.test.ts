@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
+import { addDays } from '../../picks/dates.ts';
 import { buildUrl, paced } from '../../picks/http.ts';
 import {
   estimateChange,
@@ -8,9 +9,16 @@ import {
   type ScoreInput,
 } from '../../picks/score.ts';
 import { screen, sectorFund, sectorLead, type Clients } from '../../picks/screen.ts';
-import { alphaVantage, annualValues, cikFor, parseMetrics, sp500 } from '../../picks/sources.ts';
 import {
-  addDays,
+  alphaVantage,
+  annualValues,
+  cikFor,
+  finnhub,
+  freeCashFlow,
+  parseMetrics,
+  sp500,
+} from '../../picks/sources.ts';
+import {
   buildTrade,
   realizedVolatility,
   volatilityLevel,
@@ -94,6 +102,39 @@ describe('sources', () => {
     expect(m.revenueGrowth).toBe(0);
   });
 
+  it('keeps five real years of P/E even when some are empty', () => {
+    const pe = [null, 20, -3, 21, 22, 23, 24, 25].map((v) => ({ v }));
+    expect(parseMetrics({ series: { annual: { pe } } }).peHistory).toEqual([20, 21, 22, 23, 24]);
+  });
+
+  it('asks for news in short slices and drops repeats', async () => {
+    const asked: string[] = [];
+    const api = finnhub(async (_url, params) => {
+      asked.push(`${params?.from} ${params?.to}`);
+      const at = Date.parse(String(params?.from)) / 1000;
+      return [
+        { url: 'same', datetime: at, headline: 'a', source: 's' },
+        { url: `only ${params?.from}`, datetime: at, headline: 'b', source: 's' },
+      ];
+    });
+    const news = await api.news('A', '2026-12-20', '2026-12-30');
+    expect(asked).toEqual([
+      '2026-12-20 2026-12-24',
+      '2026-12-25 2026-12-29',
+      '2026-12-30 2026-12-30',
+    ]);
+    expect(news).toHaveLength(4);
+    expect(news[0].date).toBe('2026-12-30');
+  });
+
+  it('works out free cash flow from one matching year', () => {
+    const year = (end: string, value: number) => ({ end, value });
+    expect(
+      freeCashFlow([year('2026', 9), year('2025', 100)], [year('2025', 130), year('2024', 1)])
+    ).toBe(-30);
+    expect(freeCashFlow([year('2026', 9)], [])).toBeNull();
+  });
+
   it('reports an Alpha Vantage limit without leaking the key', async () => {
     const api = alphaVantage(
       async () => ({ Information: 'key SECRET is over the limit' }),
@@ -132,7 +173,7 @@ const strong: ScoreInput = {
     high52: 100,
     revenueGrowth: 25,
     operatingMargin: 30,
-    freeCashFlowPerShare: 4,
+    freeCashFlow: 4,
     debtToEquity: 0.2,
     pe: 15,
     peHistory: [30, 28, 26],
@@ -201,6 +242,7 @@ describe('screen', () => {
 
   it('drops small and foreign companies and survives a failed lookup', async () => {
     const api = {
+      sec: { annualAny: async () => [] },
       finnhub: {
         metrics: async (symbol: string) => {
           if (symbol === 'BROKEN') throw new Error('down');
