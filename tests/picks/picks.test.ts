@@ -127,12 +127,32 @@ describe('sources', () => {
     expect(news[0].date).toBe('2026-12-30');
   });
 
-  it('works out free cash flow from one matching year', () => {
+  it('works out free cash flow only when the newest year has both halves', () => {
     const year = (end: string, value: number) => ({ end, value });
-    expect(
-      freeCashFlow([year('2026', 9), year('2025', 100)], [year('2025', 130), year('2024', 1)])
-    ).toBe(-30);
-    expect(freeCashFlow([year('2026', 9)], [])).toBeNull();
+    expect(freeCashFlow([year('2025', 100), year('2024', 9)], [year('2025', 130)])).toBe(-30);
+    expect(freeCashFlow([year('2025', 100), year('2022', 9)], [year('2022', 1)])).toBeNull();
+    expect(freeCashFlow([], [])).toBeNull();
+  });
+
+  it('ignores cash flow figures that disagree', () => {
+    const flow = (ttm: number | null, year: number | null) =>
+      parseMetrics({ metric: { pfcfShareTTM: ttm, cashFlowPerShareAnnual: year } }).freeCashFlow;
+    expect([flow(5, 4), flow(-5, -4), flow(5, null)]).toEqual([5, -5, 5]);
+    expect([flow(5, -4), flow(-5, 4), flow(null, 4)]).toEqual([null, null, null]);
+  });
+
+  it('asks for busy news slices again one day at a time', async () => {
+    const asked: string[] = [];
+    const api = finnhub(async (_url, params) => {
+      const { from, to } = params as { from: string; to: string };
+      asked.push(`${from} ${to}`);
+      return Array.from({ length: from === to ? 110 : 249 }, (_, i) => ({
+        url: `${from} ${to} ${i}`,
+        datetime: Date.parse(from) / 1000,
+      }));
+    });
+    expect(await api.news('A', '2026-12-01', '2026-12-05')).toHaveLength(550);
+    expect(asked).toHaveLength(6);
   });
 
   it('reports an Alpha Vantage limit without leaking the key', async () => {

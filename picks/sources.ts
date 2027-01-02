@@ -16,8 +16,8 @@ export interface Metrics {
   revenueGrowth: number | null;
   operatingMargin: number | null;
   /**
-   * Positive when the business makes free cash. Only the sign is used: Finnhub's own cash flow per
-   * share can be negative for companies that make plenty.
+   * Positive when the business makes free cash. Only the sign is used. Null when Finnhub's own
+   * figures disagree on the sign, which they do for some utilities.
    */
   freeCashFlow: number | null;
   /** A ratio, so 0.7 means debt is 70% of equity. */
@@ -25,6 +25,10 @@ export interface Metrics {
   pe: number | null;
   peHistory: number[];
 }
+
+/** The first figure, unless the second has the opposite sign. */
+const agreed = (a: number | null, b: number | null) =>
+  a !== null && b !== null && a > 0 !== b > 0 ? null : a;
 
 export function parseMetrics(body: unknown): Metrics {
   const { metric = {}, series } = (body ?? {}) as {
@@ -36,7 +40,7 @@ export function parseMetrics(body: unknown): Metrics {
     high52: num(metric['52WeekHigh']),
     revenueGrowth: num(metric.revenueGrowthTTMYoy),
     operatingMargin: num(metric.operatingMarginTTM),
-    freeCashFlow: num(metric.pfcfShareTTM),
+    freeCashFlow: agreed(num(metric.pfcfShareTTM), num(metric.cashFlowPerShareAnnual)),
     debtToEquity: num(metric['totalDebt/totalEquityQuarterly']),
     pe: num(metric.peTTM),
     peHistory: (series?.annual?.pe ?? [])
@@ -85,9 +89,16 @@ export function finnhub(get: GetJson, key?: string) {
         string,
         { date: string; headline: string; source: string; url: string }
       >();
+      const ask = async (start: string, end: string) =>
+        (await get(`${base}/company-news`, { symbol, from: start, to: end }, headers)) as Row[];
       for (const [start, end] of dateSlices(from, to, 5)) {
-        const params = { symbol, from: start, to: end };
-        for (const n of (await get(`${base}/company-news`, params, headers)) as Row[]) {
+        let items = await ask(start, end);
+        // This close to the cap, some items were probably cut, so ask again a day at a time.
+        if (items.length >= 200 && start < end) {
+          items = [];
+          for (const [day] of dateSlices(start, end, 1)) items.push(...(await ask(day, day)));
+        }
+        for (const n of items) {
           found.set(String(n.url), {
             date: new Date(Number(n.datetime) * 1000).toISOString().slice(0, 10),
             headline: String(n.headline),
@@ -174,18 +185,17 @@ export function cikFor(symbol: string): string | null {
 /** The names companies use in their filings for the two halves of free cash flow. */
 export const CASH_FLOW = {
   operating: ['NetCashProvidedByUsedInOperatingActivities'],
-  spending: ['PaymentsToAcquirePropertyPlantAndEquipment', 'PaymentsToAcquireProductiveAssets'],
+  // PaymentsToAcquireProductiveAssets is left out: some utilities use it for only part of the total.
+  spending: ['PaymentsToAcquirePropertyPlantAndEquipment'],
 };
 
 type Year = { end: string; value: number };
 
-/** Operating cash flow minus capital spending for the newest year that reports both. */
+/** Operating cash flow minus capital spending, or null unless the newest year has both. */
 export function freeCashFlow(operating: Year[], spending: Year[]): number | null {
-  for (const year of operating) {
-    const spent = spending.find((s) => s.end === year.end);
-    if (spent) return year.value - spent.value;
-  }
-  return null;
+  const [year] = operating;
+  const spent = year && spending.find((s) => s.end === year.end);
+  return spent ? year.value - spent.value : null;
 }
 
 export function sec(get: GetJson, userAgent = 'tradebuddy-picks') {
