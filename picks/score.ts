@@ -42,12 +42,16 @@ export function ramp(value: number, low: number, high: number, max: number): num
   return max * Math.min(1, Math.max(0, (value - low) / (high - low)));
 }
 
-/** Average change in the consensus EPS over 90 days across upcoming periods, as a fraction. */
+/**
+ * Middle change in the consensus EPS over 90 days across upcoming periods, as a fraction. Periods
+ * with fewer than three analysts are ignored, and the middle value keeps one odd row from deciding
+ * the score. Both happen in the real data.
+ */
 export function estimateChange(estimates: Estimate[], today: string): number | null {
   const changes = estimates
-    .filter((e) => e.date >= today && e.eps !== null && e.eps90DaysAgo)
+    .filter((e) => e.date >= today && e.analysts >= 3 && e.eps !== null && e.eps90DaysAgo)
     .map((e) => (e.eps! - e.eps90DaysAgo!) / Math.abs(e.eps90DaysAgo!));
-  return changes.length ? mean(changes) : null;
+  return changes.length ? median(changes) : null;
 }
 
 /** True when the price is above its 20-day average and made no new 60-day low in the last 20 days. */

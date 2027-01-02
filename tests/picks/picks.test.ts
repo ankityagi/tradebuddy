@@ -200,7 +200,7 @@ const strong: ScoreInput = {
   },
   price: 70,
   peerPes: [25, 30, 35],
-  estimates: [{ date: '2027-12-31', horizon: 'year', eps: 11, eps90DaysAgo: 10 }],
+  estimates: [{ date: '2027-12-31', horizon: 'year', eps: 11, eps90DaysAgo: 10, analysts: 20 }],
   guidanceRaised: true,
   bars: [...fell, ...bars([...Array(20).keys()].map((i) => 65 + i * 0.5))],
   sectorLead: [1, 2, 3],
@@ -223,9 +223,21 @@ describe('scoring', () => {
   });
 
   it('ignores past periods and handles negative estimates', () => {
-    const e = { horizon: 'year', eps: -1, eps90DaysAgo: -2 };
+    const e = { horizon: 'year', eps: -1, eps90DaysAgo: -2, analysts: 5 };
     expect(estimateChange([{ ...e, date: '2027-12-31' }], TODAY)).toBe(0.5);
     expect(estimateChange([{ ...e, date: '2025-12-31' }], TODAY)).toBeNull();
+  });
+
+  it('is not swayed by rows without analysts or by one odd row', () => {
+    const row = (eps: number, analysts = 20) => ({
+      date: '2027-12-31',
+      horizon: 'year',
+      eps,
+      eps90DaysAgo: 100,
+      analysts,
+    });
+    expect(estimateChange([row(150, 0)], TODAY)).toBeNull();
+    expect(estimateChange([row(115, 0), row(99), row(101), row(140)], TODAY)).toBeCloseTo(0.01);
   });
 
   it('tells a pullback that is holding from a continuing slide', () => {

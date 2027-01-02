@@ -124,6 +124,7 @@ export interface Estimate {
   horizon: string;
   eps: number | null;
   eps90DaysAgo: number | null;
+  analysts: number;
 }
 
 export function alphaVantage(get: GetJson, key: string) {
@@ -149,6 +150,7 @@ export function alphaVantage(get: GetJson, key: string) {
         horizon: String(e.horizon),
         eps: num(e.eps_estimate_average),
         eps90DaysAgo: num(e.eps_estimate_average_90_days_ago),
+        analysts: num(e.eps_estimate_analyst_count) ?? 0,
       }));
     },
     /** `quarter` looks like 2026Q3. Returns an empty string when there is no transcript. */
