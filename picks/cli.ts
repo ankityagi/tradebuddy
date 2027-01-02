@@ -35,9 +35,7 @@ const print = (value: unknown) => console.log(JSON.stringify(value, null, 2));
 async function usefulChains(api: Clients, symbol: string): Promise<OptionQuote[]> {
   const dates = (await api.tradier.expirations(symbol)).filter((date) => {
     const days = daysBetween(today, date);
-    return (
-      (days >= 30 && days <= 45) || (days >= 60 && days <= 150) || (days >= 365 && days <= 550)
-    );
+    return (days >= 30 && days <= 150) || (days >= 365 && days <= 550);
   });
   const chains = [];
   for (const date of dates) chains.push(...(await api.tradier.chain(symbol, date)));
@@ -49,7 +47,7 @@ async function optionsView(api: Clients, symbol: string) {
   const chain = await usefulChains(api, symbol);
   const bars = await api.tradier.history(symbol, addDays(today, -90), today);
   const nearMoney = chain.filter(
-    (o) => daysBetween(today, o.expiration) <= 45 && o.iv !== null && o.type === 'call'
+    (o) => daysBetween(today, o.expiration) <= 60 && o.iv !== null && o.type === 'call'
   );
   nearMoney.sort((a, b) => Math.abs(a.strike - price) - Math.abs(b.strike - price));
   const implied = nearMoney[0]?.iv ?? null;

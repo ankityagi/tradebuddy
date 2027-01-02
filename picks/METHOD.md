@@ -101,7 +101,9 @@ verdict as it stands. If it returns no trade, report that reason, and do not inv
 `peak` is `already peaked`, `within a year` or `years away`.
 
 Read the owner's current options rules and account limits before every run. For `freeCash`, use the one account the
-trade would go in, less what its open cash-secured puts need. If they differ from the
+trade would go in, less what its open cash-secured puts need. Short options are
+30 to 45 days out. Add `shortFallbackDays` to `limits` only if the owner's private rules allow a later
+expiry when none of those can be traded. If they differ from the
 trade that comes back, theirs win.
 
 ## 7. Record

@@ -9,6 +9,8 @@ export interface Limits {
   costBasis: number | null;
   nextEarnings: string | null;
   exDividend: string | null;
+  /** Short options are 30 to 45 days out. If none can be traded, look this many days out instead. */
+  shortFallbackDays?: number;
 }
 
 export interface Leg {
@@ -41,8 +43,8 @@ export const tradable = (o: OptionQuote) =>
   !o.stale && o.bid > 0 && o.openInterest >= 100 && (o.ask - o.bid) / mid(o) <= 0.1;
 
 /**
- * Annual volatility of daily closes, as a fraction. The biggest move is left out, because one
- * earnings-day jump would make options look cheap for weeks.
+ * Annual volatility of daily closes, as a fraction. The two biggest moves are left out,
+ * because one jump and its rebound would make options look cheap for weeks.
  */
 export function realizedVolatility(bars: DailyBar[], days = 30): number | null {
   const closes = bars.slice(-(days + 1)).map((b) => b.close);
@@ -51,7 +53,7 @@ export function realizedVolatility(bars: DailyBar[], days = 30): number | null {
     .slice(1)
     .map((c, i) => Math.log(c / closes[i]))
     .sort((a, b) => Math.abs(a) - Math.abs(b))
-    .slice(0, -1);
+    .slice(0, -2);
   const avg = moves.reduce((s, v) => s + v, 0) / moves.length;
   const variance = moves.reduce((s, v) => s + (v - avg) ** 2, 0) / (moves.length - 1);
   return Math.sqrt(variance * 252);
@@ -73,6 +75,8 @@ interface Search {
   maxDays: number;
   /** Size of the target delta, ignoring its sign. */
   delta: number;
+  /** How far from the target delta is still acceptable. */
+  within?: number;
   where?: (o: OptionQuote) => boolean;
 }
 
@@ -91,7 +95,7 @@ function find(chain: OptionQuote[], today: string, s: Search): OptionQuote | nul
   const miss = (o: OptionQuote) => Math.abs(Math.abs(o.delta!) - s.delta);
   // Contracts far from the target delta are a different trade, so none is better than a bad fit.
   const best = fits.sort((a, b) => miss(a) - miss(b))[0];
-  return best && miss(best) <= 0.12 ? best : null;
+  return best && miss(best) <= (s.within ?? 0.12) ? best : null;
 }
 
 const leg = (side: Leg['side'], o: OptionQuote): Leg => ({
@@ -115,7 +119,16 @@ export function buildTrade(
   limits: Limits
 ): Trade | { none: string } {
   const none = (why: string) => ({ none: why });
-  const shortDated = { minDays: 30, maxDays: 45 };
+  // A short option much closer to the price than planned is a riskier trade, so the fit is tighter.
+  const findShort = (s: Pick<Search, 'type' | 'delta' | 'where'>) =>
+    find(chain, today, { ...s, minDays: 30, maxDays: 45, within: 0.08 }) ??
+    find(chain, today, {
+      ...s,
+      minDays: 46,
+      maxDays: limits.shortFallbackDays ?? 45,
+      within: 0.08,
+    });
+  const window = `30 to ${limits.shortFallbackDays ?? 45} days out`;
   const directional = { minDays: 60, maxDays: 150 };
   const long = (o: OptionQuote, name: Trade['structure'], daysLeft: number): Trade => {
     const cost = cents(mid(o) * 100);
@@ -134,25 +147,37 @@ export function buildTrade(
     const needed = trade.structure === 'cash-secured put' ? trade.legs[0].strike * 100 : trade.cost;
     if (needed > limits.freeCash) return none(`Needs $${needed} of free cash`);
     if (trade.legs.length > 1) trade.notes.push('Open both legs as one combined order');
-    const shortCall = trade.legs.find((l) => l.side === 'sell' && l.type === 'call');
-    if (shortCall) {
+    if (needed > 0 && limits.freeCash > 0) {
+      trade.notes.push(`Uses ${Math.round((needed / limits.freeCash) * 100)}% of your free cash`);
+    }
+    const short = trade.legs.find((l) => l.side === 'sell');
+    if (short) {
       const { nextEarnings, exDividend } = limits;
-      if (nextEarnings && nextEarnings >= today && nextEarnings <= shortCall.expiration) {
-        trade.notes.push(`Review the short call before earnings on ${nextEarnings}`);
+      if (nextEarnings && nextEarnings >= today && nextEarnings <= short.expiration) {
+        trade.notes.push(
+          `If it is still open, review the short ${short.type} before earnings on ${nextEarnings}`
+        );
       }
-      if (exDividend && exDividend > today && exDividend <= shortCall.expiration) {
+      if (
+        short.type === 'call' &&
+        exDividend &&
+        exDividend > today &&
+        exDividend <= short.expiration
+      ) {
         trade.notes.push(`Check the short call on ${addDays(exDividend, -1)}, before ex-dividend`);
       }
       trade.notes.push(
-        'At 21 days left, close the short call if 50% of its premium is captured; roll it if the stock is close to the strike'
+        trade.structure.endsWith('spread')
+          ? 'Close both legs together by 21 days left'
+          : `At 21 days left, close the short ${short.type} if 50% of its premium is captured; roll it if the stock is close to the strike`
       );
     }
     return trade;
   };
 
   if (structure === 'cash-secured put') {
-    const put = find(chain, today, { type: 'put', ...shortDated, delta: 0.28 });
-    if (!put) return none('No liquid put 30 to 45 days out');
+    const put = findShort({ type: 'put', delta: 0.28 });
+    if (!put) return none(`No liquid put ${window}`);
     if (mid(put) / put.strike < 0.02)
       return none('The put pays less than 2% of the cash set aside');
     return finish({
@@ -169,13 +194,12 @@ export function buildTrade(
   if (structure === 'covered call') {
     if (limits.costBasis === null) return none('The adjusted cost basis is not known');
     const basis = limits.costBasis;
-    const call = find(chain, today, {
+    const call = findShort({
       type: 'call',
-      ...shortDated,
       delta: 0.25,
       where: (o) => o.strike > basis,
     });
-    if (!call) return none('No liquid call above your cost basis 30 to 45 days out');
+    if (!call) return none(`No liquid call above your cost basis ${window}`);
     return finish({
       structure,
       legs: [leg('sell', call)],
@@ -191,9 +215,8 @@ export function buildTrade(
     const leaps = find(chain, today, { type: 'call', minDays: 365, maxDays: 550, delta: 0.8 });
     if (!leaps) return none('No liquid call 12 to 18 months out');
     const single = long(leaps, 'LEAPS call', 90);
-    const short = find(chain, today, {
+    const short = findShort({
       type: 'call',
-      ...shortDated,
       delta: 0.25,
       // Being assigned must never lock in a loss.
       where: (o) => o.strike - leaps.strike > mid(leaps) - mid(o),

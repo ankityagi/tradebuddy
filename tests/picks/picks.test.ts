@@ -444,6 +444,21 @@ describe('trades', () => {
     expect(build('cash-secured put', { freeCash: 9000 }).none).toContain('$9500');
   });
 
+  it('looks further out for a short put only when told to', () => {
+    const later = [quote('put', 95, 49, -0.28, 2.5)];
+    expect(buildTrade('cash-secured put', later, TODAY, limits)).toHaveProperty('none');
+    expect(
+      buildTrade('cash-secured put', later, TODAY, { ...limits, shortFallbackDays: 60 })
+    ).toMatchObject({ exitBy: addDays(TODAY, 28) });
+  });
+
+  it('flags earnings before a short put expires and refuses one too close to the price', () => {
+    const nextEarnings = addDays(TODAY, 10);
+    expect(build('cash-secured put', { nextEarnings }).notes.join()).toContain(nextEarnings);
+    const close = [quote('put', 98, 37, -0.37, 3)];
+    expect(buildTrade('cash-secured put', close, TODAY, limits)).toHaveProperty('none');
+  });
+
   it('refuses a put that pays under 2%', () => {
     const cheap = [quote('put', 95, 37, -0.28, 1.5)];
     expect(buildTrade('cash-secured put', cheap, TODAY, limits)).toHaveProperty('none');
@@ -492,8 +507,8 @@ describe('trades', () => {
   it('compares implied with realized volatility', () => {
     expect(realizedVolatility(bars(Array(31).fill(100)))).toBe(0);
     expect(realizedVolatility(bars([1, 2]))).toBeNull();
-    // One earnings-day jump does not count.
-    expect(realizedVolatility(bars([...Array(15).fill(100), ...Array(16).fill(86)]))).toBe(0);
+    // One jump and its rebound do not count.
+    expect(realizedVolatility(bars([...Array(10).fill(100), 86, ...Array(20).fill(100)]))).toBe(0);
     expect([0.5, 0.33, 0.25].map((iv) => volatilityLevel(iv, 0.3))).toEqual([
       'high',
       'normal',
