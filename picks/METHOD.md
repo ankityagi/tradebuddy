@@ -88,6 +88,37 @@ trade that comes back, theirs win.
 
 ## 7. Record
 
-Save every verdict, "leave alone" included, with that day's price, the S&P 500's level, the
-confidence, entry, exit date, maximum loss, and what would change the verdict. Compare it with the
-S&P 500 after 30, 90 and 180 days.
+Save to the results page's database, whose address is in the job's private instructions. Read the
+stored records first, so nothing is added twice. Use random ids.
+
+**`stocks`**, one record per stock: `symbol`, `name`, `score`, `reason` (one short line on why it is
+listed), `status`, `addedOn`, `addedBy`. Status is `listed`, `rejected` (with `sitOutUntil`, 30 days
+on), `finished` (researched) or `removed` (the owner took it off; never add it back yourself). A
+listed stock with no score was added by the owner: research it even if it scores below 70, as long as
+it passes the must-pass rules.
+
+**`verdicts`**, one record per verdict, "leave alone" included:
+
+| Field                           | What it holds                                            |
+| ------------------------------- | -------------------------------------------------------- |
+| `symbol`, `name`, `date`        | The date is the trading day, as 2027-01-04               |
+| `price`, `marketPrice`          | That day's close for the stock and for SPY               |
+| `action`, `structure`, `reason` | As `decide` returned them                                |
+| `trade`                         | The trade `decide` returned, or left out                 |
+| `theme`                         | The investment theme in one sentence                     |
+| `bull`, `bear`                  | The judge's points for each side                         |
+| `confidence`                    | High, Medium or Low. Any missing research rules out High |
+| `bullCase`, `bearCase`          | Lists of each side's claims, one sentence each           |
+| `judge`, `struck`               | Why the judge decided, and the claims it threw out       |
+| `peak`, `peakWhy`               | When growth peaks, and the evidence for and against      |
+| `entry`, `exitBy`, `maxLoss`    | Entry is a limit price, per share                        |
+| `owned`                         | How much of this stock the owner already holds, if known |
+| `changeMind`                    | What would change the verdict                            |
+| `missing`                       | Research that could not be found                         |
+| `facts`                         | A list of `topic`, `text`, `source`, `url`, `date`       |
+| `results`                       | Empty at first. See below                                |
+
+For each verdict that has reached 30, 90 or 180 days, add `d30`, `d90` or `d180` to `results`, each
+with `stock` and `market`: the percentage change since the verdict, as 4.2.
+
+**`runs`**, one record per run: `date`, `offset`, `screened`, `added`, and `problems`.

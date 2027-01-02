@@ -33,6 +33,11 @@ Keep it that way.
 This repository is public. Holdings, account limits and keys are passed in on each run and must
 never be committed.
 
+## Results
+
+Verdicts, the research list and the scorecard are kept in the database behind a private page, not in
+this repository or in Google Sheets. [METHOD.md](METHOD.md) lists the fields.
+
 ## Known limits
 
 - The screen covers the S&P 500 list in `data/sp500.json`. It is a saved copy from the MIT-licensed
