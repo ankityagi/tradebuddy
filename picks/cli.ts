@@ -4,12 +4,14 @@
  *   npm run picks -- check
  *   npm run picks -- screen --offset 0 --limit 300 --shortlist 8 --exclude AAA,BBB
  *   npm run picks -- research SYMBOL
+ *   npm run picks -- transcripts SYMBOL --last 2026Q3 --count 8 --out DIRECTORY
  *   npm run picks -- decide judged.json
  */
-import { readFileSync } from 'node:fs';
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { addDays, daysBetween } from './dates.ts';
 import { getJson, paced } from './http.ts';
-import { CASH_FLOW, cikFor, sp500 } from './sources.ts';
+import { CASH_FLOW, cikFor, quartersBack, sp500 } from './sources.ts';
 import { clients, screen, type Clients } from './screen.ts';
 import {
   buildTrade,
@@ -120,7 +122,8 @@ async function research(api: Clients, symbol: string) {
     }
   };
   const annual = async (label: string, concepts: string[]) => {
-    const values = await api.sec.annualAny(cik, concepts);
+    const values = await attempt(label, () => api.sec.annualAny(cik, concepts));
+    if (!values) return null;
     if (!values.length) missing.push(`${label}: not reported under a known name`);
     return values.length ? values : null;
   };
@@ -139,7 +142,11 @@ async function research(api: Clients, symbol: string) {
       netIncome: await annual('net income', ['NetIncomeLoss']),
       operatingCashFlow: await annual('operating cash flow', CASH_FLOW.operating),
       capitalSpending: await annual('capital spending', CASH_FLOW.spending),
-      longTermDebt: await annual('long-term debt', ['LongTermDebt', 'LongTermDebtNoncurrent']),
+      longTermDebt: await annual('long-term debt', [
+        'LongTermDebt',
+        'LongTermDebtNoncurrent',
+        'UnsecuredLongTermDebt',
+      ]),
       dilutedShares: await annual('share count', [
         'WeightedAverageNumberOfDilutedSharesOutstanding',
       ]),
@@ -153,10 +160,41 @@ async function research(api: Clients, symbol: string) {
     filings: await attempt('filings', () =>
       api.sec.filings(cik, ['8-K', 'DEF 14A', '10-K', '10-Q'], 40)
     ),
-    insiderFilings: await attempt('insider filings', () => api.sec.filings(cik, ['4'], 20)),
+    insiderTrades: await attempt('insider trades', () =>
+      finnhub.insiderTrades(symbol, addDays(today, -365), today)
+    ),
     options: await attempt('options', async () => (await optionsView(api, symbol)).summary),
     missing,
   };
+}
+
+/** Saves earnings call transcripts as text files. Each quarter uses one Alpha Vantage request. */
+async function transcripts(api: Clients, symbol: string) {
+  const alpha = api.alphaVantage;
+  if (!alpha) throw new Error('ALPHAVANTAGE_API_KEY is not set');
+  const directory = option('out', '');
+  const last = option('last', '');
+  if (!directory || !/^\d{4}Q[1-4]$/.test(last)) throw new Error('Give --out and --last 2026Q3');
+  mkdirSync(directory, { recursive: true });
+  const saved: string[] = [];
+  const missing: string[] = [];
+  for (const quarter of quartersBack(last, Number(option('count', '8')))) {
+    try {
+      const text = await alpha.transcript(symbol, quarter);
+      if (!text) {
+        missing.push(`${quarter}: no transcript`);
+        continue;
+      }
+      const file = join(directory, `${symbol}-${quarter}.txt`);
+      writeFileSync(file, text);
+      saved.push(file);
+    } catch (error) {
+      // A refusal after the retry means the day's requests are used up, so asking again is no help.
+      missing.push(`${quarter} and earlier: ${(error as Error).message}`);
+      break;
+    }
+  }
+  return { symbol, saved, missing };
 }
 
 /** Reads {"symbol", "case", "limits"} from a file, applies the rules and prices a trade. */
@@ -181,7 +219,11 @@ async function decideFrom(api: Clients, path: string) {
 }
 
 // Finnhub's free plan allows 60 requests a minute.
-const api = clients({ slow: paced(getJson, 1_050), plain: paced(getJson, 250) }, process.env);
+// Alpha Vantage refuses bursts, so its requests are spread out.
+const api = clients(
+  { slow: paced(getJson, 1_050), plain: paced(getJson, 250), alpha: paced(getJson, 3_000) },
+  process.env
+);
 
 try {
   if (command === 'check') {
@@ -201,10 +243,12 @@ try {
     );
   } else if (command === 'research' && args[0]) {
     print(await research(api, args[0].toUpperCase()));
+  } else if (command === 'transcripts' && args[0]) {
+    print(await transcripts(api, args[0].toUpperCase()));
   } else if (command === 'decide' && args[0]) {
     print(await decideFrom(api, args[0]));
   } else {
-    console.error('Use: check | screen | research SYMBOL | decide FILE');
+    console.error('Use: check | screen | research SYMBOL | transcripts SYMBOL | decide FILE');
     process.exitCode = 2;
   }
 } catch (error) {

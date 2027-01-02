@@ -40,11 +40,18 @@ const cents = (value: number) => Math.round(value * 100) / 100;
 export const tradable = (o: OptionQuote) =>
   !o.stale && o.bid > 0 && o.openInterest >= 100 && (o.ask - o.bid) / mid(o) <= 0.1;
 
-/** Annual volatility of daily closes, as a fraction. */
+/**
+ * Annual volatility of daily closes, as a fraction. The biggest move is left out, because one
+ * earnings-day jump would make options look cheap for weeks.
+ */
 export function realizedVolatility(bars: DailyBar[], days = 30): number | null {
   const closes = bars.slice(-(days + 1)).map((b) => b.close);
   if (closes.length < days + 1) return null;
-  const moves = closes.slice(1).map((c, i) => Math.log(c / closes[i]));
+  const moves = closes
+    .slice(1)
+    .map((c, i) => Math.log(c / closes[i]))
+    .sort((a, b) => Math.abs(a) - Math.abs(b))
+    .slice(0, -1);
   const avg = moves.reduce((s, v) => s + v, 0) / moves.length;
   const variance = moves.reduce((s, v) => s + (v - avg) ** 2, 0) / (moves.length - 1);
   return Math.sqrt(variance * 252);

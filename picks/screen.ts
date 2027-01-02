@@ -55,12 +55,15 @@ export interface Clients {
   tradier: ReturnType<typeof tradier>;
 }
 
-export function clients(get: { slow: GetJson; plain: GetJson }, env: NodeJS.ProcessEnv): Clients {
+export function clients(
+  get: { slow: GetJson; plain: GetJson; alpha: GetJson },
+  env: NodeJS.ProcessEnv
+): Clients {
   const alphaKey = env.ALPHAVANTAGE_API_KEY;
   return {
     sec: sec(get.plain, env.SEC_USER_AGENT),
     finnhub: finnhub(get.slow, env.FINNHUB_API_KEY),
-    alphaVantage: alphaKey ? alphaVantage(get.plain, alphaKey) : null,
+    alphaVantage: alphaKey ? alphaVantage(get.alpha, alphaKey) : null,
     tradier: tradier(get.plain, env.TRADIER_TOKEN),
   };
 }
@@ -152,10 +155,12 @@ export async function screen(api: Clients, options: ScreenOptions) {
     const cik = cikFor(stock.symbol);
     const filed =
       cik &&
-      freeCashFlow(
-        await api.sec.annualAny(cik, CASH_FLOW.operating),
-        await api.sec.annualAny(cik, CASH_FLOW.spending)
-      );
+      (await attempt(`${stock.symbol} cash flow`, async () =>
+        freeCashFlow(
+          await api.sec.annualAny(cik, CASH_FLOW.operating),
+          await api.sec.annualAny(cik, CASH_FLOW.spending)
+        )
+      ));
     const metrics = { ...stock.metrics, freeCashFlow: filed || stock.metrics.freeCashFlow };
     const onSale =
       price !== null &&

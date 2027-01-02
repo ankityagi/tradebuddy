@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { addDays } from '../../picks/dates.ts';
-import { buildUrl, paced } from '../../picks/http.ts';
+import { buildUrl, DataError, paced } from '../../picks/http.ts';
 import {
   estimateChange,
   guidanceRecord,
@@ -16,6 +16,8 @@ import {
   finnhub,
   freeCashFlow,
   parseMetrics,
+  quartersBack,
+  sec,
   sp500,
 } from '../../picks/sources.ts';
 import {
@@ -158,11 +160,47 @@ describe('sources', () => {
   it('reports an Alpha Vantage limit without leaking the key', async () => {
     const api = alphaVantage(
       async () => ({ Information: 'key SECRET is over the limit' }),
-      'SECRET'
+      'SECRET',
+      1
     );
     const error = await api.estimates('A').catch((e: Error) => e);
     expect((error as Error).message).toContain('refused');
     expect((error as Error).message).not.toContain('SECRET');
+  });
+
+  it('tries a refused Alpha Vantage request once more', async () => {
+    const get = vi
+      .fn()
+      .mockResolvedValueOnce({ Information: 'slow down' })
+      .mockResolvedValueOnce({ transcript: [{ speaker: 'CEO', content: 'Hello' }] });
+    expect(await alphaVantage(get, 'k', 1).transcript('A', '2026Q3')).toContain('Hello');
+    expect(get).toHaveBeenCalledTimes(2);
+  });
+
+  it('counts quarters back across years', () => {
+    expect(quartersBack('2026Q2', 4)).toEqual(['2026Q2', '2026Q1', '2025Q4', '2025Q3']);
+  });
+
+  it('keeps only real insider buys and sales', async () => {
+    const trade = { name: 'X', change: -5, transactionDate: '2026-12-01', transactionPrice: 9 };
+    const api = finnhub(async () => ({
+      data: [
+        { ...trade, transactionCode: 'S' },
+        { ...trade, transactionCode: 'A' },
+      ],
+    }));
+    expect(await api.insiderTrades('A', '2026-01-01', '2026-12-31')).toEqual([
+      { name: 'X', date: '2026-12-01', type: 'sale', shares: 5, price: 9 },
+    ]);
+  });
+
+  it('treats an unused filing name as empty but reports a real failure', async () => {
+    const failing = (status: number) =>
+      sec(async () => {
+        throw new DataError('no', status);
+      }).annualAny('1', ['X']);
+    expect(await failing(404)).toEqual([]);
+    await expect(failing(403)).rejects.toThrow('no');
   });
 
   it('keeps full years and the latest filing for each', () => {
@@ -454,6 +492,8 @@ describe('trades', () => {
   it('compares implied with realized volatility', () => {
     expect(realizedVolatility(bars(Array(31).fill(100)))).toBe(0);
     expect(realizedVolatility(bars([1, 2]))).toBeNull();
+    // One earnings-day jump does not count.
+    expect(realizedVolatility(bars([...Array(15).fill(100), ...Array(16).fill(86)]))).toBe(0);
     expect([0.5, 0.33, 0.25].map((iv) => volatilityLevel(iv, 0.3))).toEqual([
       'high',
       'normal',

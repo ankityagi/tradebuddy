@@ -109,6 +109,24 @@ export function finnhub(get: GetJson, key?: string) {
       }
       return [...found.values()].sort((a, b) => b.date.localeCompare(a.date));
     },
+    /** Open-market buys and sales by insiders, newest first. Grants and tax sales are left out. */
+    insiderTrades: async (symbol: string, from: string, to: string) => {
+      const body = (await get(
+        `${base}/stock/insider-transactions`,
+        { symbol, from, to },
+        headers
+      )) as { data?: Row[] };
+      return (body.data ?? [])
+        .filter((t) => t.transactionCode === 'P' || t.transactionCode === 'S')
+        .map((t) => ({
+          name: String(t.name),
+          date: String(t.transactionDate),
+          type: t.transactionCode === 'P' ? 'buy' : 'sale',
+          shares: Math.abs(num(t.change) ?? 0),
+          price: num(t.transactionPrice),
+        }))
+        .sort((a, b) => b.date.localeCompare(a.date));
+    },
     /** The next report date in the window, or null if none is listed. */
     nextEarnings: async (symbol: string, from: string, to: string) => {
       const body = (await get(`${base}/calendar/earnings`, { symbol, from, to }, headers)) as {
@@ -127,17 +145,26 @@ export interface Estimate {
   analysts: number;
 }
 
-export function alphaVantage(get: GetJson, key: string) {
-  const query = async (params: Record<string, string>) => {
+/**
+ * Alpha Vantage sends its daily-limit message for bursts as well, so a refusal is tried once more
+ * after a pause.
+ */
+export function alphaVantage(get: GetJson, key: string, pauseMs = 20_000) {
+  const query = async (params: Record<string, string>, again = true): Promise<Row> => {
     const body = (await get('https://www.alphavantage.co/query', {
       ...params,
       apikey: key,
     })) as Row;
-    // Limits and bad keys come back as a normal answer holding only a message. The message can
-    // repeat the key, so it is not passed on.
-    if (body.Information || body.Note || body['Error Message']) {
+    // Limits and bad keys come back as a normal answer holding only a message, which can repeat
+    // the key.
+    const refusal = body.Information ?? body.Note ?? body['Error Message'];
+    if (refusal) {
+      if (again) {
+        await new Promise((done) => setTimeout(done, pauseMs));
+        return query(params, false);
+      }
       throw new DataError(
-        `Alpha Vantage refused ${params.function} (daily limit, paid item or bad key)`
+        `Alpha Vantage refused ${params.function}: ${String(refusal).split(key).join('[key]')}`
       );
     }
     return body;
@@ -161,6 +188,15 @@ export function alphaVantage(get: GetJson, key: string) {
         .join('\n');
     },
   };
+}
+
+/** The `count` quarters ending with `last`, newest first, such as 2026Q3, 2026Q2. */
+export function quartersBack(last: string, count: number): string[] {
+  const [year, quarter] = last.split('Q').map(Number);
+  return Array.from({ length: count }, (_, i) => {
+    const n = year * 4 + quarter - 1 - i;
+    return `${Math.floor(n / 4)}Q${(n % 4) + 1}`;
+  });
 }
 
 export interface Listing {
@@ -216,7 +252,11 @@ export function sec(get: GetJson, userAgent = 'tradebuddy-picks') {
     async annualAny(cik: string, concepts: string[]): Promise<Year[]> {
       const found: Year[][] = [];
       for (const concept of concepts) {
-        const values = await this.annual(cik, concept).catch(() => []);
+        const values = await this.annual(cik, concept).catch((error: DataError) => {
+          // 404 means the company does not use this name. Anything else is a real failure.
+          if (error.status === 404) return [];
+          throw error;
+        });
         if (values.length) found.push(values);
       }
       return found.sort((a, b) => b[0].end.localeCompare(a[0].end))[0] ?? [];

@@ -16,7 +16,14 @@ export type GetJson = (
   headers?: Record<string, string>
 ) => Promise<unknown>;
 
-export class DataError extends Error {}
+export class DataError extends Error {
+  /** The HTTP status, when the source answered with an error. */
+  status: number | null;
+  constructor(message: string, status: number | null = null) {
+    super(message);
+    this.status = status;
+  }
+}
 
 export function buildUrl(url: string, params: Params = {}): URL {
   const target = new URL(url);
@@ -45,7 +52,9 @@ export const getJson: GetJson = async (url, params, headers = {}) => {
   } catch {
     throw new DataError(`Could not reach ${where}`);
   }
-  if (!response.ok) throw new DataError(`${where} answered ${response.status}`);
+  if (!response.ok) {
+    throw new DataError(`${where} answered ${response.status}`, response.status);
+  }
   try {
     return await response.json();
   } catch {
